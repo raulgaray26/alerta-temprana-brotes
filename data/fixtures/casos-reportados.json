@@ -1,0 +1,26 @@
+[
+  {
+    "event_id": "demo-casos-09-2025-10-dengue-v1",
+    "provincia_id": "09",
+    "anio": 2025,
+    "semana_epi": 10,
+    "enfermedad": "dengue",
+    "casos_semana": 35,
+    "fuente": "fixture",
+    "version_fuente": "v1",
+    "disponible_desde": "2025-03-15T12:00:00Z",
+    "es_sintetico": true
+  },
+  {
+    "event_id": "demo-casos-09-2025-10-leptospirosis-v1",
+    "provincia_id": "09",
+    "anio": 2025,
+    "semana_epi": 10,
+    "enfermedad": "leptospirosis",
+    "casos_semana": 0,
+    "fuente": "fixture",
+    "version_fuente": "v1",
+    "disponible_desde": "2025-03-15T12:00:00Z",
+    "es_sintetico": true
+  }
+]

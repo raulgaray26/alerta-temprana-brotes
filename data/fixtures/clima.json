@@ -1,0 +1,32 @@
+[
+  {
+    "event_id": "demo-clima-09-2025-10-completo-v1",
+    "provincia_id": "09",
+    "anio": 2025,
+    "semana_epi": 10,
+    "lluvia_mm": 72.4,
+    "temperatura_c": 26.1,
+    "humedad_pct": 81.2,
+    "agua_pct": null,
+    "cobertura_sar_pct": 0,
+    "trazabilidad": {
+      "lluvia_mm": {"fuente": "fixture/chirps", "version_fuente": "v1", "disponible_desde": "2025-03-13T12:00:00Z"},
+      "temperatura_c": {"fuente": "fixture/open_meteo", "version_fuente": "v1", "disponible_desde": "2025-03-14T12:00:00Z"},
+      "humedad_pct": {"fuente": "fixture/open_meteo", "version_fuente": "v1", "disponible_desde": "2025-03-14T12:00:00Z"},
+      "agua_pct": {"fuente": "fixture/sentinel1", "version_fuente": "v1", "disponible_desde": "2025-03-15T12:00:00Z"},
+      "cobertura_sar_pct": {"fuente": "fixture/sentinel1", "version_fuente": "v1", "disponible_desde": "2025-03-15T12:00:00Z"}
+    },
+    "es_sintetico": true
+  },
+  {
+    "event_id": "demo-clima-09-2025-10-humedad-v2",
+    "provincia_id": "09",
+    "anio": 2025,
+    "semana_epi": 10,
+    "humedad_pct": 80.9,
+    "trazabilidad": {
+      "humedad_pct": {"fuente": "fixture/open_meteo", "version_fuente": "v2", "disponible_desde": "2025-03-16T12:00:00Z"}
+    },
+    "es_sintetico": true
+  }
+]

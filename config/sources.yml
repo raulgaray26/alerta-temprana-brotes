@@ -1,0 +1,31 @@
+# Referencias de adquisición. Las descargas y manifiestos pertenecen a hitos posteriores.
+fuentes:
+  msp_dengue:
+    responsable: integrante_2
+    referencia: https://www.salud.gob.ec/wp-content/uploads/2026/11/ETV_Gaceta_45.pdf
+    ruta_raw: msp/dengue
+  msp_leptospirosis:
+    responsable: integrante_2
+    referencia: https://www.salud.gob.ec/wp-content/uploads/2025/06/Eventos_Zoo_DNVE-SE-01-25_2025.pdf
+    ruta_raw: msp/leptospirosis
+  inec_geografia:
+    responsable: integrante_2
+    referencia: https://www.ecuadorencifras.gob.ec/documentos/web-inec/Geografia_Estadistica/Micrositio_geoportal/index.html
+    referencia_alternativa: https://data.humdata.org/dataset/ab3c7592-3b0c-41cd-999a-2919a6b243f2
+    ruta_raw: geography
+  inec_poblacion:
+    responsable: integrante_2
+    referencia: https://www.ecuadorencifras.gob.ec/
+    ruta_raw: population
+  chirps:
+    responsable: raul
+    referencia: https://www.chc.ucsb.edu/data/chirps
+    ruta_raw: chirps
+  sentinel1:
+    responsable: raul
+    referencia: https://developers.google.com/earth-engine/datasets/catalog/COPERNICUS_S1_GRD
+    ruta_raw: sentinel1
+  open_meteo:
+    responsable: raul
+    referencia: https://open-meteo.com/en/docs/historical-weather-api
+    ruta_raw: open_meteo

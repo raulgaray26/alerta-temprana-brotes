@@ -1,0 +1,36 @@
+version_contratos: 1
+
+calendario:
+  referencia: MSP
+  # El calendario de fechas de inicio y fin se acordará con el Integrante 2.
+  rango_semana_epi: {minimo: 1, maximo: 53}
+
+enfermedades: [dengue, leptospirosis]
+horizontes_semanas: [2, 3, 4]
+
+periodos:
+  entrenamiento_validacion: {anio_inicio: 2020, anio_fin: 2024}
+  prueba_final: {anio_inicio: 2025, anio_fin: 2026}
+
+kafka:
+  particiones: 1
+  factor_replicacion: 1
+  topicos:
+    casos-reportados: contracts/casos-reportados.schema.json
+    clima: contracts/clima.schema.json
+    alertas-riesgo: contracts/alertas-riesgo.schema.json
+
+hdfs:
+  raices:
+    demo:
+      raw: /demo/raw
+      processed: /demo/processed
+      models: /demo/models
+    real:
+      raw: /raw
+      processed: /processed
+      models: /models
+  particiones_semanales: [anio, semana_epi]
+
+modelo:
+  contrato_entrada: contracts/model-input.schema.json

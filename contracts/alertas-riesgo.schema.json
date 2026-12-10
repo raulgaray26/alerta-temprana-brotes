@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "alertas-riesgo v1",
+  "description": "Una predicción emitida. anio y semana_epi identifican la semana de emisión.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "provincia_id", "enfermedad", "anio", "semana_epi", "anio_objetivo", "semana_epi_objetivo",
+    "horizonte_semanas", "probabilidad_brote", "nivel_riesgo", "fecha_emision",
+    "version_modelo", "event_id", "es_sintetico"
+  ],
+  "properties": {
+    "provincia_id": {"type": "string", "minLength": 2, "maxLength": 2, "pattern": "^[0-9]{2}$"},
+    "enfermedad": {"enum": ["dengue", "leptospirosis"]},
+    "anio": {"type": "integer", "minimum": 1, "maximum": 9999},
+    "semana_epi": {"$ref": "#/$defs/semana"},
+    "anio_objetivo": {"type": "integer", "minimum": 1, "maximum": 9999},
+    "semana_epi_objetivo": {"$ref": "#/$defs/semana"},
+    "horizonte_semanas": {"enum": [2, 3, 4]},
+    "probabilidad_brote": {"type": "number", "minimum": 0, "maximum": 1},
+    "nivel_riesgo": {"enum": ["bajo", "medio", "alto"]},
+    "fecha_emision": {"type": "string", "format": "date-time", "pattern": "Z$"},
+    "version_modelo": {"type": "string", "minLength": 1},
+    "event_id": {"type": "string", "minLength": 1},
+    "es_sintetico": {"type": "boolean"}
+  },
+  "$defs": {
+    "semana": {"type": "integer", "minimum": 1, "maximum": 53}
+  }
+}

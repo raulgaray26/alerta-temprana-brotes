@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Entrada de modelo v1",
+  "description": "Fila de variables previa a la imputación. anio y semana_epi identifican la semana de emisión. x-feature-order indica el orden provisional del vector.",
+  "x-feature-order": [
+    "lluvia_lag_1", "lluvia_lag_2", "lluvia_lag_3", "lluvia_lag_4",
+    "agua_pct", "temperatura_c", "humedad_pct",
+    "casos_lag_1", "casos_lag_2", "casos_lag_3", "casos_lag_4",
+    "densidad_hab_km2"
+  ],
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "provincia_id", "anio", "semana_epi", "enfermedad", "fecha_emision", "es_sintetico",
+    "lluvia_lag_1", "lluvia_lag_2", "lluvia_lag_3", "lluvia_lag_4",
+    "agua_pct", "temperatura_c", "humedad_pct",
+    "casos_lag_1", "casos_lag_2", "casos_lag_3", "casos_lag_4",
+    "densidad_hab_km2", "calidad_datos"
+  ],
+  "properties": {
+    "provincia_id": {"type": "string", "minLength": 2, "maxLength": 2, "pattern": "^[0-9]{2}$"},
+    "anio": {"type": "integer", "minimum": 1, "maximum": 9999},
+    "semana_epi": {"type": "integer", "minimum": 1, "maximum": 53},
+    "enfermedad": {"enum": ["dengue", "leptospirosis"]},
+    "fecha_emision": {"type": "string", "format": "date-time", "pattern": "Z$"},
+    "es_sintetico": {"type": "boolean"},
+    "lluvia_lag_1": {"$ref": "#/$defs/medida_no_negativa"},
+    "lluvia_lag_2": {"$ref": "#/$defs/medida_no_negativa"},
+    "lluvia_lag_3": {"$ref": "#/$defs/medida_no_negativa"},
+    "lluvia_lag_4": {"$ref": "#/$defs/medida_no_negativa"},
+    "agua_pct": {"$ref": "#/$defs/porcentaje"},
+    "temperatura_c": {"type": ["number", "null"]},
+    "humedad_pct": {"$ref": "#/$defs/porcentaje"},
+    "casos_lag_1": {"$ref": "#/$defs/conteo"},
+    "casos_lag_2": {"$ref": "#/$defs/conteo"},
+    "casos_lag_3": {"$ref": "#/$defs/conteo"},
+    "casos_lag_4": {"$ref": "#/$defs/conteo"},
+    "densidad_hab_km2": {"$ref": "#/$defs/medida_no_negativa"},
+    "calidad_datos": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cobertura_sar_pct"],
+      "properties": {
+        "cobertura_sar_pct": {"$ref": "#/$defs/porcentaje"}
+      }
+    }
+  },
+  "$defs": {
+    "medida_no_negativa": {"type": ["number", "null"], "minimum": 0},
+    "conteo": {"type": ["integer", "null"], "minimum": 0},
+    "porcentaje": {"type": ["number", "null"], "minimum": 0, "maximum": 100}
+  }
+}

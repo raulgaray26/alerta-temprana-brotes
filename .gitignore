@@ -1,0 +1,39 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+/credentials/
+/secrets/
+credentials.json
+service-account*.json
+*.key
+*.pem
+*.p12
+
+# Local data, generated artifacts, and service state
+/data/local/
+/models/
+/volumes/
+/checkpoints/
+/artifacts/
+*.parquet
+*.pdf
+*.zip
+*.tar.gz
+
+# Python and local tools
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.ipynb_checkpoints/
+
+# Local editors and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
