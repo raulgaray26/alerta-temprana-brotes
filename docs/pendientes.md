@@ -10,17 +10,6 @@ Le falta:
 2. **Dengue de 2020.** No está en la gaceta actual; hay que buscarlo en gacetas viejas. Es opcional.
 3. **Revisar el modelo.** Entender y poder explicar por qué se prioriza el recall, y si conviene otro umbral a 4 semanas.
 
-## Raúl
-
-1. **Agua estancada con Sentinel-1.** El sistema funciona sin ella, pero el profesor la pide.
-   1. Regístrate en https://earthengine.google.com con tu cuenta de Google. Elige uso no comercial o académico.
-   2. Abre https://code.earthengine.google.com y pega todo el archivo `data/local/sentinel1/agua_sentinel1.js`. Pulsa **Run**. Captura el mapa para el informe.
-   3. En la pestaña **Tasks** pulsa **Run** en las 7 tareas. Cada una deja un CSV en tu Google Drive.
-   4. Descarga los 7 CSV a `data/local/sentinel1/`.
-   5. Une los datos con `python -m src.ingestion.environment.consolidar` y reentrena con los comandos del README.
-
-   Si el archivo `.js` no existe, se genera con `python -m src.ingestion.environment.sentinel1_gee`. El script aún no se ha probado en Earth Engine porque requiere la cuenta.
-
 ## Los dos
 
 - Informe APA 7 de 15 a 20 páginas.

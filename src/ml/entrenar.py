@@ -18,7 +18,7 @@ from pyspark.sql import functions as F
 from src.common.spark import ANIO_PRUEBA, HORIZONTES, MODELS, PROCESSED, escribir_texto, existe, leer_texto, sesion
 from src.features.variables import COLUMNAS
 
-VERSION = "v2"  # v2: el canal endémico exige un mínimo de casos
+VERSION = "v3"  # cambiarla hace que el siguiente `up` reentrene; v3: agua de Sentinel-1
 MANIFIESTO = f"{MODELS}/manifiesto.json"
 
 

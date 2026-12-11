@@ -57,10 +57,11 @@ Sentinel-1 ────────┘                                          
 | CHIRPS, vía HDX | Lluvia por provincia | 2020 a SE 47 de 2026 |
 | Open-Meteo (ERA5) | Temperatura y humedad | 2020 a SE 47 de 2026 |
 | INEC y HDX | Límites, población y área | corte fijo |
-| Sentinel-1 | Agua estancada | pendiente, ver `docs/pendientes.md` |
+| Sentinel-1, vía Google Earth Engine | Agua estancada por provincia | 2020 a SE 47 de 2026 |
 
 - Los casos se leen de las **curvas vectoriales** del PDF, no de una imagen. El total de 2026 da 54.304 casos frente a los 54.363 oficiales. La diferencia son sobre todo Carchi y Tungurahua, sin curva publicada.
 - La lluvia CHIRPS viene por decadías (unos 10 días) y se reparte entre las semanas.
+- El agua se detecta con radar (VH menor a −20 dB) bajo 1500 m y cerca de ríos, sin contar ríos ni lagos permanentes. Incluye arrozales y camaroneras. Aporta alrededor del 2 % de la importancia del modelo: pesan mucho más los casos recientes.
 - Son datos preliminares: el MSP corrige semanas pasadas en gacetas posteriores.
 
 ## Modelo
@@ -73,19 +74,19 @@ Resultados en la prueba 2025–2026:
 
 | Anticipación | Modelo | Recall | Precisión | F1 | F2 | AUC |
 |---|---|---|---|---|---|---|
-| 2 semanas | **Random Forest** | 0,87 | 0,62 | 0,73 | 0,80 | 0,94 |
-| | GBT | 0,88 | 0,60 | 0,71 | 0,81 | 0,94 |
+| 2 semanas | **Random Forest** | 0,85 | 0,69 | 0,76 | 0,81 | 0,94 |
+| | GBT | 0,90 | 0,57 | 0,70 | 0,81 | 0,94 |
 | | Regla simple | 0,78 | 0,78 | 0,78 | 0,78 | 0,94 |
-| 3 semanas | **Random Forest** | 0,90 | 0,52 | 0,66 | 0,79 | 0,93 |
-| | GBT | 0,90 | 0,55 | 0,68 | 0,80 | 0,94 |
+| 3 semanas | **Random Forest** | 0,91 | 0,49 | 0,63 | 0,77 | 0,93 |
+| | GBT | 0,92 | 0,47 | 0,62 | 0,77 | 0,93 |
 | | Regla simple | 0,77 | 0,77 | 0,77 | 0,77 | 0,93 |
-| 4 semanas | **Random Forest** | 0,94 | 0,37 | 0,53 | 0,72 | 0,92 |
-| | GBT | 0,97 | 0,31 | 0,47 | 0,68 | 0,93 |
+| 4 semanas | **Random Forest** | 0,93 | 0,35 | 0,51 | 0,70 | 0,92 |
+| | GBT | 0,97 | 0,30 | 0,46 | 0,67 | 0,93 |
 | | Regla simple | 0,76 | 0,72 | 0,74 | 0,76 | 0,92 |
 
 En negrita, el modelo en uso. La regla simple es «si ya hay brote, seguirá habiendo».
 
-**Por qué manda el recall:** un brote sin aviso deja enfermos sin atención; una falsa alarma cuesta una visita de control. A 2 y 3 semanas los modelos detectan más brotes que la regla simple y la superan en F2, a cambio de más falsas alarmas. A 4 semanas la regla simple tiene mejor F2: el modelo avisa de casi todo, pero con muchas falsas alarmas.
+**Por qué manda el recall:** un brote sin aviso deja enfermos sin atención; una falsa alarma cuesta una visita de control. Los modelos siempre detectan más brotes que la regla simple, a cambio de más falsas alarmas. En F2 la superan a 2 semanas y empatan a 3. A 4 semanas la regla simple tiene mejor F2: el modelo avisa de casi todo, pero con muchas falsas alarmas.
 
 ## Pruebas
 
