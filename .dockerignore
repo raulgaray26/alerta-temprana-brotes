@@ -17,3 +17,5 @@ models
 volumes
 artifacts
 checkpoints
+**/node_modules
+**/dist

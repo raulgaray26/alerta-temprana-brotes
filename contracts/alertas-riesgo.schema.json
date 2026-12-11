@@ -21,6 +21,7 @@
     "nivel_riesgo": {"enum": ["bajo", "medio", "alto"]},
     "fecha_emision": {"type": "string", "format": "date-time", "pattern": "Z$"},
     "version_modelo": {"type": "string", "minLength": 1},
+    "umbral_casos": {"type": ["number", "null"], "minimum": 0, "description": "Canal endémico de la semana objetivo: media + 2 desviaciones."},
     "event_id": {"type": "string", "minLength": 1},
     "es_sintetico": {"type": "boolean"}
   },

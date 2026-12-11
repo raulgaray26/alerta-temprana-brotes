@@ -1,0 +1,17 @@
+/* Inter 4.1 (rsms/inter), licencia SIL OFL 1.1. Se sirve desde el proyecto, sin CDN. */
+@font-face {
+  font-family: "Inter";
+  src: url("./InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+/* Cifras alineadas en tablas, ranking y ejes. */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

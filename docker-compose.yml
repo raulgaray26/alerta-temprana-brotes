@@ -18,12 +18,13 @@ services:
     <<: *hadoop
     hostname: hdfs-namenode
     command: [bash, /opt/proyecto/start-namenode.sh]
+    ports: ["127.0.0.1:9870:9870"]  # interfaz web de HDFS
     volumes:
       - hdfs-namenode:/var/lib/hadoop/name
     healthcheck:
       test: [CMD, hdfs, dfsadmin, -safemode, get]
-      interval: 10s
-      timeout: 10s
+      interval: 15s
+      timeout: 15s
       retries: 12
 
   hdfs-datanode:
@@ -39,8 +40,8 @@ services:
       test:
         - CMD-SHELL
         - hdfs dfsadmin -report -live | grep -E 'Live datanodes \([1-9][0-9]*\)'
-      interval: 10s
-      timeout: 10s
+      interval: 15s
+      timeout: 15s
       retries: 12
 
   hdfs-init:
@@ -74,8 +75,8 @@ services:
       - kafka-data:/var/lib/kafka/data
     healthcheck:
       test: [CMD, /opt/kafka/bin/kafka-topics.sh, --bootstrap-server, "kafka:9092", --list]
-      interval: 10s
-      timeout: 10s
+      interval: 15s
+      timeout: 15s
       retries: 12
 
   kafka-init:
@@ -93,17 +94,23 @@ services:
     <<: *spark
     hostname: spark-master
     command: [/opt/spark/bin/spark-class, org.apache.spark.deploy.master.Master, --host, spark-master]
-    environment:
+    ports: ["127.0.0.1:8080:8080"]  # interfaz web de Spark
+    environment: &entorno
       HDFS_URI: ${HDFS_URI:-hdfs://hdfs-namenode:9000}
       KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
       SPARK_MASTER_URL: ${SPARK_MASTER_URL:-spark://spark-master:7077}
+      # Cada trabajo usa 2 de los 4 núcleos: streaming y entrenamiento pueden convivir.
+      SPARK_OPCIONES: >-
+        --master ${SPARK_MASTER_URL:-spark://spark-master:7077}
+        --conf spark.cores.max=2 --executor-memory 1g --driver-memory 1g
+        --conf spark.ui.showConsoleProgress=false
     healthcheck:
       test:
         - CMD
         - python3
         - -c
         - "import urllib.request; urllib.request.urlopen('http://spark-master:8080/json/', timeout=3).close()"
-      interval: 10s
+      interval: 15s
       timeout: 5s
       retries: 12
 
@@ -116,9 +123,9 @@ services:
       - --host
       - spark-worker
       - --cores
-      - "2"
+      - "4"
       - --memory
-      - 1536m
+      - 3g
       - ${SPARK_MASTER_URL:-spark://spark-master:7077}
     depends_on:
       spark-master:
@@ -132,19 +139,60 @@ services:
           import json, urllib.request;
           workers = json.load(urllib.request.urlopen('http://spark-master:8080/json/', timeout=3))['workers'];
           raise SystemExit(not any(worker['host'] == 'spark-worker' and worker['state'] == 'ALIVE' for worker in workers))
-      interval: 10s
+      interval: 15s
       timeout: 5s
       retries: 12
+
+  # Carga /raw, crea /processed y entrena los modelos. Si ya existen, no repite el entrenamiento.
+  preparar:
+    <<: *spark
+    hostname: preparar
+    environment: *entorno
+    ports: ["127.0.0.1:4041:4040"]
+    command:
+      - bash
+      - -c
+      - >-
+        spark-submit $$SPARK_OPCIONES --conf spark.driver.host=preparar src/batch/preparar.py &&
+        spark-submit $$SPARK_OPCIONES --conf spark.driver.host=preparar src/ml/entrenar.py
+    depends_on: &cluster-listo
+      hdfs-init:
+        condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
+      spark-worker:
+        condition: service_healthy
+
+  streaming:
+    <<: *spark
+    hostname: streaming
+    environment: *entorno
+    ports: ["127.0.0.1:4040:4040"]  # Spark UI del pipeline en vivo
+    command: [bash, -c, "exec spark-submit $$SPARK_OPCIONES --conf spark.driver.host=streaming src/streaming/alertas.py"]
+    restart: unless-stopped
+    depends_on:
+      preparar:
+        condition: service_completed_successfully
+
+  dashboard:
+    image: alerta-temprana-dashboard:1
+    build:
+      context: .
+      dockerfile: docker/dashboard/Dockerfile
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+      WEBHDFS_URL: http://hdfs-namenode:9870/webhdfs/v1
+    ports: ["127.0.0.1:3000:8000"]
+    restart: unless-stopped
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
 
   contract-tests:
     profiles: [tools]
     build:
       context: .
       dockerfile: docker/app/Dockerfile
-
-networks:
-  default:
-    internal: true
 
 volumes:
   hdfs-namenode:
