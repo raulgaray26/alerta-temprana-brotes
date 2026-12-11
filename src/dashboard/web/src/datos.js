@@ -5,6 +5,7 @@ export const ENFERMEDADES = { dengue: 'Dengue', leptospirosis: 'Leptospirosis' }
 
 export const pct = (v) => (v == null ? '—' : `${Math.round(v * 100)} %`)
 export const num = (v, d = 0) => (v == null ? '—' : v.toLocaleString('es-EC', { maximumFractionDigits: d }))
+export const casos = (v) => `${num(v)} ${v === 1 ? 'caso' : 'casos'}`
 export const se = (s) => (s ? `SE ${s.semana} de ${s.anio}` : '—')
 
 const dia = new Intl.DateTimeFormat('es-EC', { day: 'numeric', month: 'short', timeZone: 'UTC' })

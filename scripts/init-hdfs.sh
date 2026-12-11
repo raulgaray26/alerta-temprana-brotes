@@ -2,7 +2,7 @@
 set -euo pipefail
 
 paths=()
-for prefix in '' /demo; do
+for prefix in ''; do
   paths+=(
     "$prefix/raw/msp/dengue"
     "$prefix/raw/msp/leptospirosis"

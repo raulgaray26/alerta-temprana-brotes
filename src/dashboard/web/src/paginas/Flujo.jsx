@@ -1,10 +1,10 @@
-import { num, pct, se } from '../datos.js'
+import { casos as nCasos, num, pct, se } from '../datos.js'
 import Control from '../piezas/Control.jsx'
 import Nivel from '../piezas/Nivel.jsx'
 
 function Contenido({ m }) {
   if (m.topico === 'clima') return `${num(m.lluvia, 1)} mm de lluvia`
-  if (m.topico === 'casos-reportados') return `${num(m.casos)} casos de ${m.enfermedad}`
+  if (m.topico === 'casos-reportados') return `${nCasos(m.casos)} de ${m.enfermedad}`
   return <span className="fila">{pct(m.probabilidad)} a {m.horizonte} semanas <Nivel nivel={m.nivel} /></span>
 }
 

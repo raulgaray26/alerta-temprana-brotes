@@ -148,6 +148,7 @@ services:
     <<: *spark
     hostname: preparar
     environment: *entorno
+    volumes: ["./data/local:/opt/proyecto/data/local:ro"]  # si existen, las descargas originales van a /raw
     ports: ["127.0.0.1:4041:4040"]
     command:
       - bash

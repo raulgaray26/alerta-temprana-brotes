@@ -1,6 +1,6 @@
 import { geoIdentity, geoPath } from 'd3-geo'
 import { useMemo, useState } from 'react'
-import { fechas, NIVELES, num, pct, se } from '../datos.js'
+import { casos, fechas, NIVELES, num, pct, se } from '../datos.js'
 import Nivel from './Nivel.jsx'
 
 const ANCHO = 640
@@ -53,7 +53,7 @@ export default function MapaEcuador({ geo, alertas, provincias, elegida, onElegi
           {a && <b className="num">{pct(a.probabilidad)}</b>}
           <div style={{ fontWeight: 500 }}>{encima.nombre}</div>
           <Nivel nivel={a?.nivel} />
-          {a && <div className="tenue">{se(a.objetivo)} ({fechas(a.objetivo)})<br />Última semana: {num(a.casos)} casos<br />Umbral de brote: {num(a.umbral, 1)} casos</div>}
+          {a && <div className="tenue">{se(a.objetivo)} ({fechas(a.objetivo)})<br />Última semana: {casos(a.casos)}<br />Umbral de brote: {num(a.umbral, 1)} casos</div>}
           <div className="tenue">Población: {num(poblacion[encima.id])}</div>
         </div>
       )}

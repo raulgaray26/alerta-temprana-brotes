@@ -9,6 +9,8 @@ from src.common.spark import HORIZONTES, MODELS, PROCESSED, RAW, escribir_texto,
 from src.features.variables import canal_endemico, con_horizonte, variables_base
 
 CURADO = Path("/opt/proyecto/data/curado")
+LOCAL = Path("/opt/proyecto/data/local")  # descargas originales; solo existen en la PC que las bajó
+ORIGINALES = {"msp": "msp/dengue", "chirps": "chirps", "open_meteo": "open_meteo", "sentinel1": "sentinel1", "geografia": "geography"}
 CLAVE = ["provincia_id", "anio", "semana_epi"]
 
 
@@ -21,6 +23,9 @@ def preparar(spark):
     subir(spark, CURADO / "clima.csv", f"{RAW}/clima/clima.csv")
     subir(spark, CURADO / "provincias.csv", f"{RAW}/population/provincias.csv")
     subir(spark, CURADO / "provincias.geojson", f"{RAW}/geography/provincias.geojson")
+    for carpeta, destino in ORIGINALES.items():
+        for archivo in sorted((LOCAL / carpeta).glob("*")) if (LOCAL / carpeta).is_dir() else []:
+            subir(spark, archivo, f"{RAW}/{destino}/originales/{archivo.name}")
 
     casos = (
         spark.read.csv(rutas, header=True, schema=(

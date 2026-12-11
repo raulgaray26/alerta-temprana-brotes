@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ENFERMEDADES, fechas, num, pct, se, useApi } from '../datos.js'
+import { casos, ENFERMEDADES, fechas, num, pct, se, useApi } from '../datos.js'
 import Control from '../piezas/Control.jsx'
 import MapaEcuador from '../piezas/MapaEcuador.jsx'
 import Nivel from '../piezas/Nivel.jsx'
@@ -93,7 +93,7 @@ export default function Riesgo({ estado, provincias }) {
                     <li key={id}>
                       <button aria-pressed={id === elegida} onClick={() => setElegida(id)}>
                         <span className="tenue num">{a ? puesto[id] : ''}</span>
-                        <span>{n}{a && <span className="tenue chico num"> {num(a.casos)} casos</span>}{a && <span className="pista"><i style={{ width: `${a.probabilidad * 100}%`, background: `var(--${a.nivel})` }} /></span>}</span>
+                        <span>{n}{a && <span className="tenue chico num"> {casos(a.casos)}</span>}{a && <span className="pista"><i style={{ width: `${a.probabilidad * 100}%`, background: `var(--${a.nivel})` }} /></span>}</span>
                         <span className="pct num">{a ? pct(a.probabilidad) : ''}</span>
                         <Nivel nivel={a?.nivel} />
                       </button>
@@ -107,7 +107,7 @@ export default function Riesgo({ estado, provincias }) {
                 <div>
                   <h2>{nombre}: casos y lluvia</h2>
                   <span className="tenue chico">{suya
-                    ? `Última semana: ${num(suya.casos)} casos. En la ${se(objetivo)} sería brote con más de ${num(suya.umbral, 1)}.`
+                    ? `Última semana: ${casos(suya.casos)}. En la ${se(objetivo)} sería brote con más de ${num(suya.umbral, 1)}.`
                     : 'El MSP no publica la curva semanal de esta provincia.'}</span>
                 </div>
                 <div className="segmentos" role="group" aria-label="Periodo">

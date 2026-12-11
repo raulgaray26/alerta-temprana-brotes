@@ -10,7 +10,7 @@ function Globo({ active, payload }) {
     <div className="globo" style={{ position: 'static' }}>
       <div style={{ fontWeight: 500 }}>{se(p)}</div>
       <div className="tenue">{fechas(p)}</div>
-      <div><b className="num">{num(p.casos)}</b> casos</div>
+      <div><b className="num">{num(p.casos)}</b> {p.casos === 1 ? 'caso' : 'casos'}</div>
       <div><b className="num">{num(p.lluvia)}</b> mm de lluvia</div>
       {p.umbral != null && <div className="tenue">Umbral de brote: {num(p.umbral, 1)}</div>}
     </div>
