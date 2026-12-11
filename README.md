@@ -495,10 +495,53 @@ python -m unittest discover -s tests/unit -v
 
 Se ejecutaron seis pruebas con Python 3.14.3 y las dependencias indicadas. Cubren los esquemas, los fixtures, los límites de los eventos y la coherencia de la configuración. También se verificó con `git check-ignore` que las rutas locales y credenciales de ejemplo quedan excluidas y que `.env.example` y los fixtures se pueden versionar.
 
-`docker compose version` informó 5.3.1 y `docker version` identificó el cliente 29.6.2. Con Docker Desktop activo, `docker info` devolvió `permission denied` al intentar acceder a `npipe:////./pipe/dockerDesktopLinuxEngine` desde la sesión del agente. Compose, los Dockerfiles y los scripts de inicialización y de humo corresponden al siguiente paso. La matriz Java/Hadoop/Spark/Python y el conector Spark–Kafka se verificarán con esa infraestructura.
-
 ### Puntos de partida para el Integrante 2
 
 - Acordar la primera versión de los contratos y proponer el calendario MSP y el catálogo provincial. Usar la sección 6, las referencias de `config/sources.yml` y los esquemas para preparar una tabla de semanas y un catálogo con GeoJSON y códigos coherentes.
 - Preparar una prueba de extracción de una gaceta por enfermedad en `src/ingestion/epidemiology/`. La prueba debe distinguir casos semanales de acumulados y dejar constancia de la fuente y del corte.
 - Usar `casos-reportados.schema.json` y los fixtures al preparar el productor en `src/producers/cases.py`. Los eventos deben conservar `event_id` durante el replay. La coordinación del reloj lógico se acordará con Raúl antes de integrar ambos productores.
+
+## 16. Infraestructura local de Raúl
+
+El comando de arranque levanta HDFS con un NameNode y un DataNode, Kafka con un broker KRaft y Spark con un master y un worker. Los inicializadores crean las rutas reales y demo de la sección 6 y los tópicos `casos-reportados`, `clima` y `alertas-riesgo` con una partición y una réplica cada uno. Los inicializadores se pueden ejecutar de nuevo. HDFS y Kafka conservan sus datos en volúmenes de Docker. El NameNode solo formatea un volumen vacío. Los servicios funcionan en una red interna sin puertos publicados.
+
+| Componente | Versiones seleccionadas |
+|---|---|
+| HDFS | Apache Hadoop 3.4.3 y Java 11 en la [imagen de Hadoop](https://hub.docker.com/r/apache/hadoop/tags) |
+| Kafka | Apache Kafka 3.9.2 en KRaft y Java 21 en la [imagen oficial](https://kafka.apache.org/downloads.html) |
+| Spark | Spark 3.5.8 para Hadoop 3, Scala 2.12, Java 17 y Python 3.10 en la [imagen de Spark](https://hub.docker.com/layers/apache/spark/3.5.8-scala2.12-java17-python3-ubuntu/images/sha256-541b2112c59fadc44639620d77644a2a0131738ec1e7262da56f3c3137d9686e) |
+| Spark–Kafka | [Conector `spark-sql-kafka-0-10_2.12:3.5.8`](https://spark.apache.org/docs/3.5.8/structured-streaming-kafka-integration.html), cliente Kafka 3.4.1 |
+| Pruebas de contratos | Python 3.11.15 en el servicio opcional `contract-tests` |
+
+### Arranque y prueba desde WSL
+
+Abrir una distribución WSL2 con Docker disponible y ejecutar los comandos desde la raíz de `alerta-temprana-brotes`. Usar como punto de partida 4 CPU y 6 GB de RAM disponibles para Docker. La primera construcción descarga las imágenes y dependencias desde Docker Hub y Maven Central. El perfil de pruebas de contratos también usa PyPI. Hadoop, Kafka, Java y Spark vienen en las imágenes.
+
+```bash
+docker compose up --build -d
+bash scripts/smoke-test.sh
+docker compose ps -a
+```
+
+`hdfs-init` y `kafka-init` deben terminar con código 0. La prueba espera los inicializadores, verifica las rutas de HDFS y los tres tópicos, calcula ocho cuadrados en el worker, escribe y lee Parquet en una ruta temporal de demo y comprueba que Structured Streaming puede consultar `clima`. El resultado esperado es una suma de 140 y el mensaje `Prueba de humo superada`. La prueba usa un checkpoint temporal y deja los tópicos sin escrituras.
+
+```bash
+docker compose run --rm --build contract-tests
+docker compose logs hdfs-namenode hdfs-datanode hdfs-init kafka kafka-init spark-master spark-worker
+docker compose down
+```
+
+`docker compose down` conserva los volúmenes. Agregar `-v` elimina los datos locales del clúster.
+
+### Verificación y acceso
+
+Se comprobaron `docker compose config --quiet` con la configuración normal y el perfil `tools`, los XML de Hadoop, la sintaxis de Python de la prueba de humo y las seis pruebas unitarias existentes. El arranque real desde esta sesión quedó bloqueado por `permission denied` al acceder al motor Linux de Docker Desktop. WSL devolvió `E_ACCESSDENIED` al intentar iniciar la distribución. La construcción de imágenes y la compatibilidad de los servicios en ejecución siguen pendientes de la prueba de humo.
+
+Para ejecutar la prueba desde WSL, la terminal debe poder abrir la distribución y ejecutar `docker info` con acceso al motor. Si se usa Docker Desktop, activar la integración para esa distribución en **Settings → Resources → WSL Integration**. El acceso al proyecto y a las imágenes de referencia se puede realizar desde la carpeta de trabajo de Windows.
+
+### Segmentos siguientes de Raúl
+
+1. **Infraestructura.** Completar la prueba de humo con acceso al motor.
+2. **Ingesta ambiental.** Obtener lluvia de CHIRPS, temperatura y humedad de Open-Meteo y superficie de agua detectada con Sentinel-1. Registrar la cobertura y publicar la primera muestra conforme al contrato de clima.
+3. **Flujo de alertas.** Coordinar el replay con el productor de casos y conectar Structured Streaming a las variables y los modelos compartidos.
+4. **Dashboard.** Usar las capturas de `Referencias_visuales` y aplicar la revisión de diseño de la sección 9 antes de implementar la interfaz.

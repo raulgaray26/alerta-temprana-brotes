@@ -1,0 +1,152 @@
+name: alerta-temprana-brotes
+
+x-hadoop: &hadoop
+  image: alerta-temprana-hadoop:3.4.3
+  build:
+    context: .
+    dockerfile: docker/hadoop/Dockerfile
+
+x-spark: &spark
+  image: alerta-temprana-spark:3.5.8
+  build:
+    context: .
+    dockerfile: docker/spark/Dockerfile
+  init: true
+
+services:
+  hdfs-namenode:
+    <<: *hadoop
+    hostname: hdfs-namenode
+    command: [bash, /opt/proyecto/start-namenode.sh]
+    volumes:
+      - hdfs-namenode:/var/lib/hadoop/name
+    healthcheck:
+      test: [CMD, hdfs, dfsadmin, -safemode, get]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  hdfs-datanode:
+    <<: *hadoop
+    hostname: hdfs-datanode
+    command: [hdfs, datanode]
+    depends_on:
+      hdfs-namenode:
+        condition: service_healthy
+    volumes:
+      - hdfs-datanode:/var/lib/hadoop/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - hdfs dfsadmin -report -live | grep -E 'Live datanodes \([1-9][0-9]*\)'
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  hdfs-init:
+    <<: *hadoop
+    command: [bash, /opt/proyecto/init-hdfs.sh]
+    depends_on:
+      hdfs-datanode:
+        condition: service_healthy
+
+  kafka:
+    image: apache/kafka:3.9.2
+    hostname: kafka
+    init: true
+    environment:
+      CLUSTER_ID: 4L6g3nShT-eMCtK--X86sw
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: [CMD, /opt/kafka/bin/kafka-topics.sh, --bootstrap-server, "kafka:9092", --list]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  kafka-init:
+    image: apache/kafka:3.9.2
+    entrypoint: [bash, /opt/proyecto/init-kafka.sh]
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+    volumes:
+      - ./scripts/init-kafka.sh:/opt/proyecto/init-kafka.sh:ro
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  spark-master:
+    <<: *spark
+    hostname: spark-master
+    command: [/opt/spark/bin/spark-class, org.apache.spark.deploy.master.Master, --host, spark-master]
+    environment:
+      HDFS_URI: ${HDFS_URI:-hdfs://hdfs-namenode:9000}
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+      SPARK_MASTER_URL: ${SPARK_MASTER_URL:-spark://spark-master:7077}
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://spark-master:8080/json/', timeout=3).close()"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  spark-worker:
+    <<: *spark
+    hostname: spark-worker
+    command:
+      - /opt/spark/bin/spark-class
+      - org.apache.spark.deploy.worker.Worker
+      - --host
+      - spark-worker
+      - --cores
+      - "2"
+      - --memory
+      - 1536m
+      - ${SPARK_MASTER_URL:-spark://spark-master:7077}
+    depends_on:
+      spark-master:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - >-
+          import json, urllib.request;
+          workers = json.load(urllib.request.urlopen('http://spark-master:8080/json/', timeout=3))['workers'];
+          raise SystemExit(not any(worker['host'] == 'spark-worker' and worker['state'] == 'ALIVE' for worker in workers))
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  contract-tests:
+    profiles: [tools]
+    build:
+      context: .
+      dockerfile: docker/app/Dockerfile
+
+networks:
+  default:
+    internal: true
+
+volumes:
+  hdfs-namenode:
+  hdfs-datanode:
+  kafka-data:
