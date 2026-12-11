@@ -20,14 +20,18 @@ var provincias = ee.FeatureCollection(__PROVINCIAS__);
 var BASE = ee.Date('2019-12-29');            // domingo de la SE 1 de 2020 = índice 0
 var UMBRAL_VH = -20;                          // dB: el agua quieta refleja poca señal
 var permanente = ee.Image('JRC/GSW1_4/GlobalSurfaceWater').select('occurrence').unmask(0).gte(80);
-var pendiente = ee.Terrain.slope(ee.Image('USGS/SRTMGL1_003'));
-var apto = permanente.not().and(pendiente.lt(5));  // fuera ríos, lagos y laderas en sombra de radar
+var altura = ee.Image('USGS/SRTMGL1_003');
+var pendiente = ee.Terrain.slope(altura);
+var sobreRio = ee.Image('MERIT/Hydro/v1_0_1').select('hnd');  // metros sobre el río más cercano
+var apto = permanente.not().and(pendiente.lt(5)).and(altura.lt(1500)).and(sobreRio.lt(20)).unmask(0);
+// Fuera quedan ríos y lagos, laderas en sombra de radar y el páramo, que el radar confunde con agua.
 
 function agua(indice) {
   indice = ee.Number(indice);
-  var desde = BASE.advance(indice.multiply(7), 'day');
+  // El satélite tarda 12 días en volver: se mira la semana y la anterior, nunca el futuro.
+  var desde = BASE.advance(indice.multiply(7).subtract(7), 'day');
   var col = ee.ImageCollection('COPERNICUS/S1_GRD')
-    .filterBounds(provincias).filterDate(desde, desde.advance(7, 'day'))
+    .filterBounds(provincias).filterDate(desde, desde.advance(14, 'day'))
     .filter(ee.Filter.eq('instrumentMode', 'IW'))
     .filter(ee.Filter.listContains('transmitterReceiverPolarisation', 'VH')).select('VH');
   var vacio = ee.Image.constant(0).toFloat().rename('VH').selfMask();
@@ -52,8 +56,9 @@ Object.keys(cortes).forEach(function (anio) {
 });
 
 // Mapa para el informe: una semana lluviosa de El Niño (SE 10 de 2024).
-Map.setCenter(-79.6, -2.0, 8);
-Map.addLayer(agua(218).select('agua').selfMask(), {palette: ['0066cc']}, 'Agua detectada, SE 10 de 2024');
+Map.setCenter(-79.6, -1.9, 9);
+Map.addLayer(agua(218).select('visto').clip(provincias).selfMask(), {palette: ['ffd54f']}, 'Zona que vio el satélite', false);
+Map.addLayer(agua(218).select('agua').clip(provincias).selfMask(), {palette: ['0066cc']}, 'Agua detectada, SE 10 de 2024');
 Map.addLayer(provincias.style({color: '444444', fillColor: '00000000', width: 1}), {}, 'Provincias');
 """
 
