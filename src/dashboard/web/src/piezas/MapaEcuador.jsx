@@ -7,7 +7,7 @@ const ANCHO = 640
 const ALTO = 590
 const GALAPAGOS = '20'
 
-export default function MapaEcuador({ geo, alertas, provincias, elegida, onElegir }) {
+export default function MapaEcuador({ geo, alertas, provincias, elegida, onElegir, filtro = "todos" }) {
   const [encima, setEncima] = useState(null)
   const formas = useMemo(() => {
     if (!geo) return []
@@ -34,7 +34,7 @@ export default function MapaEcuador({ geo, alertas, provincias, elegida, onElegi
           const x = alertas[f.id]
           return (
             <path
-              key={f.id} d={f.d} className={`provincia ${f.id === elegida ? 'elegida' : ''}`}
+              key={f.id} d={f.d} className={`provincia ${f.id === elegida ? 'elegida' : ''} ${filtro !== 'todos' && (x?.nivel || 'nada') !== filtro ? 'apagada' : ''}`}
               style={{ fill: x ? `var(--${x.nivel})` : 'url(#rayas)' }}
               tabIndex={0} role="button" aria-pressed={f.id === elegida}
               aria-label={`${f.nombre}: ${x ? `riesgo ${NIVELES[x.nivel].toLowerCase()}, ${pct(x.probabilidad)}` : 'sin predicción'}`}

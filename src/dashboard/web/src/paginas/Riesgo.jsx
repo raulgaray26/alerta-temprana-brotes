@@ -6,12 +6,14 @@ import Nivel from '../piezas/Nivel.jsx'
 import Series from '../piezas/Series.jsx'
 
 const PERIODOS = [[52, '1 año'], [104, '2 años'], [400, 'Todo']]
+const FILTROS = [['todos', 'Todas'], ['alto', 'Alto'], ['medio', 'Medio'], ['bajo', 'Bajo'], ['nada', 'Sin dato']]
 
 export default function Riesgo({ estado, provincias }) {
   const [horizonte, setHorizonte] = useState(2)
   const [enfermedad, setEnfermedad] = useState('dengue')
   const [elegida, setElegida] = useState('09')
   const [ventana, setVentana] = useState(104)
+  const [filtro, setFiltro] = useState('todos')
   const [geo] = useApi('/api/mapa')
   const clave = `${estado?.conteo?.['alertas-riesgo']}-${estado?.replay?.posicion}`
   const [tablero, error] = useApi(`/api/tablero?enfermedad=${enfermedad}`, clave)
@@ -27,6 +29,11 @@ export default function Riesgo({ estado, provincias }) {
   )
   const objetivo = Object.values(alertas)[0]?.objetivo
   const altas = lista.filter((p) => p.alerta?.nivel === 'alto').length
+  const nivelDe = (p) => p.alerta?.nivel || 'nada'
+  const cuenta = (n) => (n === 'todos' ? lista.length : lista.filter((p) => nivelDe(p) === n).length)
+  // El puesto es el del ranking completo, aunque haya filtro.
+  const puesto = Object.fromEntries(lista.map((p, i) => [p.id, i + 1]))
+  const visibles = filtro === 'todos' ? lista : lista.filter((p) => nivelDe(p) === filtro)
   const nombre = provincias?.find((p) => p.id === elegida)?.nombre
   const corriendo = estado?.replay?.estado === 'corriendo'
   const suya = alertas[elegida]
@@ -54,6 +61,13 @@ export default function Riesgo({ estado, provincias }) {
               {tablero.enfermedades.map((e) => <option key={e} value={e}>{ENFERMEDADES[e]}</option>)}
             </select>
           )}
+          {tablero?.emision && (
+            <div className="segmentos" role="group" aria-label="Nivel de riesgo">
+              {FILTROS.map(([v, n]) => (
+                <button key={v} aria-pressed={v === filtro} onClick={() => setFiltro(v)}>{n}<span className="cuenta">{cuenta(v)}</span></button>
+              ))}
+            </div>
+          )}
         </div>
         {error && <div className="tarjeta vacio"><h2>No se pudo leer el tablero</h2><p>{error}</p></div>}
         {!error && tablero && !tablero.emision && (
@@ -69,16 +83,17 @@ export default function Riesgo({ estado, provincias }) {
             <div className="dos">
               <section className="tarjeta">
                 <header><h2>Mapa de riesgo</h2><span className="tenue chico">{fechas(objetivo)}</span></header>
-                <MapaEcuador geo={geo} alertas={alertas} provincias={provincias} elegida={elegida} onElegir={setElegida} />
+                <MapaEcuador geo={geo} alertas={alertas} provincias={provincias} elegida={elegida} onElegir={setElegida} filtro={filtro} />
               </section>
               <section className="tarjeta">
                 <header><h2>Intervenir primero</h2><span className="tenue chico">Casos de la última semana y probabilidad</span></header>
                 <ol className="ranking">
-                  {lista.map(({ id, nombre: n, alerta: a }, i) => (
+                  {!visibles.length && <li className="sin">Ninguna provincia en este nivel.</li>}
+                  {visibles.map(({ id, nombre: n, alerta: a }) => (
                     <li key={id}>
                       <button aria-pressed={id === elegida} onClick={() => setElegida(id)}>
-                        <span className="tenue num">{a ? i + 1 : ''}</span>
-                        <span>{n}{a && <span className="tenue chico num"> {num(a.casos)} casos</span>}{a && <span className="pista"><i style={{ width: `${a.probabilidad * 100}%`, background: a.nivel === 'bajo' ? 'var(--umbral)' : `var(--${a.nivel})` }} /></span>}</span>
+                        <span className="tenue num">{a ? puesto[id] : ''}</span>
+                        <span>{n}{a && <span className="tenue chico num"> {num(a.casos)} casos</span>}{a && <span className="pista"><i style={{ width: `${a.probabilidad * 100}%`, background: `var(--${a.nivel})` }} /></span>}</span>
                         <span className="pct num">{a ? pct(a.probabilidad) : ''}</span>
                         <Nivel nivel={a?.nivel} />
                       </button>
