@@ -55,6 +55,16 @@ def prov_id(celda):
     for nombre, pid in PROVINCIAS.items():
         if c == nombre or c.startswith(nombre + " "):
             return pid
+    # nombre truncado por el PDF: "MORONA SANTIAG..", "SANTO DOMINGO DE LOS TSAC.."
+    if c.endswith("..") or c.endswith("\u2026"):
+        pref = c.rstrip(". \u2026")
+        if len(pref) >= 5:
+            for nombre, pid in PROVINCIAS.items():
+                if nombre.startswith(pref):
+                    return pid
+    # Cañar llega como CA?AR, CAA?AR, CANAR...
+    if re.fullmatch(r"ca[^\W\d_]{0,2}.?ar", c) or re.fullmatch(r"ca\W{0,2}ar", c):
+        return "03"
     return None
 
 
@@ -115,11 +125,21 @@ def descargar(sesion, it):
 def detectar_se_anio(texto, nombre, fecha):
     t = texto[:4000]
     avisos = []
-    # 1) encabezado del boletín: "ECUADOR 2024 SE 01-37" o "ECUADOR 2026 SE 48" (el más fiable)
+    # 1) encabezado del boletín (el más fiable). Formatos vistos:
+    #    "ECUADOR 2024 SE 01-37", "ECUADOR 2023 SE 01 a 43", "ECUADOR 2026 SE 48",
+    #    "Ecuador, SE 27/ 2022", "SE 1 a 25 ECUADOR 2021"
     se_enc = anio_enc = None
-    m = re.search(r"ECUADOR\s+(20[12]\d)\s+SE\s*(?:(\d{1,2})\s*-\s*)?(\d{1,2})\b", t, re.I)
-    if m:
-        anio_enc, se_enc = int(m.group(1)), int(m.group(3))
+    tt = re.sub(r"\s+", " ", t)
+    rango = r"(?:(\d{1,2})\s*(?:-|–|a|al)\s*)?"
+    for pat, ia, ise in (
+        (r"ECUADOR[\s,]*(20[12]\d)[\s,]*SE\.?\s*" + rango + r"(\d{1,2})\b", 1, 3),
+        (r"ECUADOR[\s,]*SE\.?\s*" + rango + r"(\d{1,2})\s*/\s*(20[12]\d)", 3, 2),
+        (r"\bSE\.?\s*(\d{1,2})\s*(?:-|–|a|al)\s*(\d{1,2})\s*ECUADOR[\s,]*(20[12]\d)", 3, 2),
+    ):
+        m = re.search(pat, tt, re.I)
+        if m:
+            anio_enc, se_enc = int(m.group(ia)), int(m.group(ise))
+            break
     # 2) nombre del archivo; "SE-01-25_2025" es el rango SE 1 a 25 de 2025, no la semana 1
     se_nom = anio_nom = None
     m = re.search(r"(?<![A-Za-z])SEM?[-_ ]*0?1[-_](\d{1,2})[-_](20[12]\d)", nombre, re.I)
@@ -160,15 +180,21 @@ def _tabla_por_anclas(page):
     Sirve para el formato viejo (una columna) y el nuevo (SE 01-N | SE N | Total):
     en ambos, el ACUMULADO de la provincia es el último entero de su fila."""
     words = page.extract_words()
-    hdr = None
+    # encabezados posibles: "Prov.Domic", "Prov Domic", "Provincia de Domicilio".
+    # El título del gráfico también dice "por provincia de domicilio", así que se prueban todos.
     for i, w in enumerate(words):
         t = norm(w["text"])
         sig = norm(words[i + 1]["text"]) if i + 1 < len(words) else ""
-        if t.startswith("prov") and ("domic" in t or sig.startswith("domic")):
-            hdr = w
-            break
-    if hdr is None:
-        return None
+        sig2 = norm(words[i + 2]["text"]) if i + 2 < len(words) else ""
+        if t.startswith("prov") and ("domic" in t or sig.startswith("domic")
+                                     or (sig == "de" and sig2.startswith("domic"))):
+            res = _tabla_desde_encabezado(page, words, w)
+            if res:
+                return res
+    return None
+
+
+def _tabla_desde_encabezado(page, words, hdr):
     tot = None
     for w in words:
         if (norm(w["text"]) == "total" and w["top"] > hdr["top"] + 5
@@ -217,9 +243,10 @@ def _tabla_por_anclas(page):
             datos[pend], pend = int(n.split()[-1]), None
         elif ints and len(nombre) > 2 and not nombre.startswith("prov"):
             sin_reconocer.append(f"{nombre} {ints[-1]}")
-    if len(datos) < 5:
-        return None
     suma = sum(datos.values())
+    # al inicio del año hay pocas provincias: se acepta con menos de 5 solo si la suma cuadra
+    if not datos or (len(datos) < 5 and suma != total_pdf):
+        return None
     aviso = "" if suma == total_pdf else f" | AVISO: suma {suma} != Total del PDF {total_pdf}"
     if sin_reconocer and aviso:
         aviso += f" | filas sin provincia reconocida: {sin_reconocer[:4]}"
@@ -238,7 +265,16 @@ def extraer_leptospirosis(pdf):
 
 
 # ---------- depuración ----------
-def modo_debug(ruta, todas=False):
+def modo_debug(ruta, todas=False, salida=None):
+    if salida:  # escribe en UTF-8 (la redirección > de PowerShell daña los acentos)
+        with open(salida, "w", encoding="utf-8") as f:
+            _stdout, sys.stdout = sys.stdout, f
+            try:
+                modo_debug(ruta, todas)
+            finally:
+                sys.stdout = _stdout
+        print(f"Escrito {salida}")
+        return
     with pdfplumber.open(ruta) as pdf:
         print(f"{len(pdf.pages)} páginas")
         for n, page in enumerate(pdf.pages, start=1):
@@ -257,12 +293,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--prueba", action="store_true", help="procesa 3 PDF y muestra la tabla, sin escribir CSV")
     ap.add_argument("--debug", metavar="PDF", help="imprime texto y tablas de un PDF")
+    ap.add_argument("--salida", metavar="TXT", help="con --debug, guarda el resultado en este archivo (UTF-8)")
     ap.add_argument("--todas", action="store_true", help="con --debug, imprime todas las páginas")
     ap.add_argument("--inventario", action="store_true", help="solo lista los boletines por año de subida (inventario.txt)")
     args = ap.parse_args()
 
     if args.debug:
-        modo_debug(args.debug, args.todas)
+        modo_debug(args.debug, args.todas, args.salida)
         return
 
     sesion = requests.Session()
@@ -286,6 +323,7 @@ def main():
         idx = sorted({0, len(items) // 2, len(items) - 1})
         items = [items[i] for i in idx]
 
+    items = [it for it in items if not Path(it["source_url"]).name.lower().startswith("lineamiento")]
     boletines = {}  # (anio, se) -> {"cum": {...}, "fecha": ..., "id": ...}
     for it in items:
         nombre = Path(it["source_url"]).name
