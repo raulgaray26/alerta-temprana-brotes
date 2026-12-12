@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react'
 import { casos, ENFERMEDADES, fechas, num, pct, se, useApi } from '../datos.js'
-import Control from '../piezas/Control.jsx'
+import Anticipacion from '../piezas/Anticipacion.jsx'
+import Campo from '../piezas/Campo.jsx'
 import MapaEcuador from '../piezas/MapaEcuador.jsx'
 import Nivel from '../piezas/Nivel.jsx'
+import Selector from '../piezas/Selector.jsx'
 import Series from '../piezas/Series.jsx'
 
 const PERIODOS = [[52, '1 año'], [104, '2 años'], [400, 'Todo']]
@@ -49,26 +51,16 @@ export default function Riesgo({ estado, provincias }) {
               : 'Probabilidad de brote con 2, 3 y 4 semanas de anticipación.'}
           </p>
         </div>
-        <Control replay={estado?.replay} />
+        <div className="fila controles">
+          {(tablero?.enfermedades?.length || 0) > 1 && (
+            <Campo etiqueta="Enfermedad">
+              <Selector etiqueta="Enfermedad" valor={enfermedad} opciones={tablero.enfermedades.map((e) => [e, ENFERMEDADES[e]])} onCambio={setEnfermedad} />
+            </Campo>
+          )}
+          <Anticipacion valor={horizonte} onCambio={setHorizonte} />
+        </div>
       </div>
       <div className="cuerpo">
-        <div className="fila">
-          <div className="segmentos" role="group" aria-label="Anticipación">
-            {[2, 3, 4].map((h) => <button key={h} aria-pressed={h === horizonte} onClick={() => setHorizonte(h)}>{h} semanas</button>)}
-          </div>
-          {(tablero?.enfermedades?.length || 0) > 1 && (
-            <select aria-label="Enfermedad" value={enfermedad} onChange={(e) => setEnfermedad(e.target.value)}>
-              {tablero.enfermedades.map((e) => <option key={e} value={e}>{ENFERMEDADES[e]}</option>)}
-            </select>
-          )}
-          {tablero?.emision && (
-            <div className="segmentos" role="group" aria-label="Nivel de riesgo">
-              {FILTROS.map(([v, n]) => (
-                <button key={v} aria-pressed={v === filtro} onClick={() => setFiltro(v)}>{n}<span className="cuenta">{cuenta(v)}</span></button>
-              ))}
-            </div>
-          )}
-        </div>
         {error && <div className="tarjeta vacio"><h2>No se pudo leer el tablero</h2><p>{error}</p></div>}
         {!error && tablero && !tablero.emision && (
           <div className="tarjeta vacio">
@@ -83,7 +75,8 @@ export default function Riesgo({ estado, provincias }) {
             <div className="dos">
               <section className="tarjeta">
                 <header><h2>Mapa de riesgo</h2><span className="tenue chico">{fechas(objetivo)}</span></header>
-                <MapaEcuador geo={geo} alertas={alertas} provincias={provincias} elegida={elegida} onElegir={setElegida} filtro={filtro} />
+                <MapaEcuador geo={geo} alertas={alertas} provincias={provincias} elegida={elegida} onElegir={setElegida}
+                  filtro={filtro} onFiltro={setFiltro} pasada={`${enfermedad}-${tablero.emision.indice ?? se(tablero.emision)}`} filtros={FILTROS.map(([v, n]) => [v, n, cuenta(v)])} />
               </section>
               <section className="tarjeta">
                 <header><h2>Intervenir primero</h2><span className="tenue chico">Casos de la última semana y probabilidad</span></header>

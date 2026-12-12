@@ -99,14 +99,17 @@ def leer_csv(ruta):
 
 PROVINCIAS = {p["provincia_id"]: dict(id=p["provincia_id"], nombre=p["provincia_nombre"], poblacion=int(p["poblacion"]),
                                       densidad=float(p["densidad_hab_km2"])) for p in leer_csv(CURADO / "provincias.csv")}
-CASOS, LLUVIA = {}, {}
+CASOS, LLUVIA, AGUA = {}, {}, {}
 for archivo in CURADO.glob("casos_*.csv"):
     for f in leer_csv(archivo):
         if f["casos_semana"] != "":
             CASOS[f["enfermedad"], f["provincia_id"], calendario.a_indice(int(f["anio"]), int(f["semana_epi"]))] = int(f["casos_semana"])
 if (CURADO / "clima.csv").exists():
     for f in leer_csv(CURADO / "clima.csv"):
-        LLUVIA[f["provincia_id"], calendario.a_indice(int(f["anio"]), int(f["semana_epi"]))] = float(f["lluvia_mm"])
+        i = calendario.a_indice(int(f["anio"]), int(f["semana_epi"]))
+        LLUVIA[f["provincia_id"], i] = float(f["lluvia_mm"])
+        if f.get("agua_pct"):
+            AGUA[f["provincia_id"], i] = float(f["agua_pct"])
 
 estado = Estado()
 replay: Replay = None
@@ -138,17 +141,29 @@ async def vida(_):
 app = FastAPI(title="Alerta temprana de brotes", lifespan=vida)
 
 
-def emision_actual(enfermedad):
+def tope():
     # Tras reiniciar pueden llegar alertas rezagadas de la corrida anterior: no adelantan el reloj.
-    tope = replay.semana_publicada + 1 if replay.semana_publicada is not None else float("inf")
-    return max((i for e, i, _, _ in list(estado.alertas) if e == enfermedad and i <= tope), default=None)
+    return replay.semana_publicada + 1 if replay.semana_publicada is not None else float("inf")
+
+
+def alertas_de(enfermedad, provincia=None):
+    """Alertas vigentes de una enfermedad, por (semana, provincia, horizonte), sin las rezagadas."""
+    t = tope()
+    with estado.candado:
+        return {k[1:]: v for k, v in estado.alertas.items()
+                if k[0] == enfermedad and k[1] <= t and (provincia is None or k[2] == provincia)}
+
+
+def emision_actual(enfermedad):
+    return max((i for i, _, _ in alertas_de(enfermedad)), default=None)
 
 
 def resumen():
+    emision = semana(emision_actual("dengue"))  # fuera del candado: emision_actual lo toma por su cuenta
     with estado.candado:
         return dict(
             version=estado.version, conteo={t: estado.conteo[t] for t in TOPICOS}, ultimos=list(estado.ultimos)[:14],
-            kafka=estado.kafka_ok, emision=semana(emision_actual("dengue")),
+            kafka=estado.kafka_ok, emision=emision,
             replay=dict(estado=replay.estado, posicion=replay.posicion, total=len(replay.semanas), velocidad=replay.velocidad,
                         semana=semana(replay.semana_publicada), ultima=semana(replay.semanas[-1] if replay.semanas else None)))
 
@@ -209,8 +224,7 @@ def mapa():
 
 @app.get("/api/tablero")
 def tablero(enfermedad: str = "dengue"):
-    with estado.candado:
-        alertas = {k[1:]: v for k, v in estado.alertas.items() if k[0] == enfermedad}
+    alertas = alertas_de(enfermedad)
     actual = max((i for i, _, _ in alertas), default=None)
     vp = fp = fn = vn = 0
     for (i, p, h), a in alertas.items():
@@ -228,6 +242,7 @@ def tablero(enfermedad: str = "dengue"):
                 previas = [alertas[k]["probabilidad_brote"] if (k := (j, p, h)) in alertas else None for j in range(actual - 7, actual + 1)]
                 filas.append(dict(provincia_id=p, horizonte=h, probabilidad=a["probabilidad_brote"], nivel=a["nivel_riesgo"],
                                   umbral=a.get("umbral_casos"), casos=CASOS.get((enfermedad, p, actual - 1)),
+                                  lluvia=LLUVIA.get((p, actual - 1)), agua=AGUA.get((p, actual - 1)),
                                   objetivo=semana(actual + h), modelo=a["version_modelo"], previas=previas))
     return dict(enfermedad=enfermedad, emision=semana(actual), alertas=filas, aciertos=dict(vp=vp, fp=fp, fn=fn, vn=vn),
                 enfermedades=sorted({k[0] for k in CASOS}))
@@ -237,8 +252,7 @@ def tablero(enfermedad: str = "dengue"):
 def serie(provincia: str, enfermedad: str = "dengue", semanas: int = 104):
     if provincia not in PROVINCIAS:
         raise HTTPException(404, "Provincia desconocida")
-    with estado.candado:
-        alertas = {k[1:]: v for k, v in estado.alertas.items() if k[0] == enfermedad and k[2] == provincia}
+    alertas = alertas_de(enfermedad, provincia)
     actual = max((i for i, _, _ in alertas), default=calendario.a_indice(2025, 1))
     canal = {(c["semana_epi"], c["anio_canal"]): c["umbral"] for c in (hdfs_json("/models/canal.json") or [])
              if c["provincia_id"] == provincia and c["enfermedad"] == enfermedad}

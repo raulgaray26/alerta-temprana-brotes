@@ -1,6 +1,7 @@
 import { Activity, BrainCircuit, Database, ExternalLink, Map as Mapa, Moon, PanelLeft, Sun, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { se, useApi, useEstado } from './datos.js'
+import Control from './piezas/Control.jsx'
 import Flujo from './paginas/Flujo.jsx'
 import Modelo from './paginas/Modelo.jsx'
 import Riesgo from './paginas/Riesgo.jsx'
@@ -67,7 +68,10 @@ export default function App() {
           <button className="icono" onClick={alternarLateral} aria-label="Mostrar u ocultar el menú"><PanelLeft size={20} strokeWidth={1.75} /></button>
           <div className="sep" />
           <span className="tenue">{titulo}</span>
-          <div className="pildora num">{conectado ? 'Semana simulada' : 'Sin conexión'}<span>{se(estado?.emision)}</span></div>
+          <div className="barra-derecha">
+            <Control replay={estado?.replay} compacto />
+            <div className="pildora num">{conectado ? 'Semana simulada' : 'Sin conexión'}<span>{se(estado?.emision)}</span></div>
+          </div>
           <button className="icono" onClick={alternarTema} aria-label={tema === 'oscuro' ? 'Usar modo claro' : 'Usar modo oscuro'}>
             {tema === 'oscuro' ? <Sun size={19} strokeWidth={1.75} /> : <Moon size={19} strokeWidth={1.75} />}
           </button>

@@ -1,5 +1,8 @@
 import { useState } from 'react'
 import { ENFERMEDADES, num, pct, useApi } from '../datos.js'
+import Anticipacion from '../piezas/Anticipacion.jsx'
+import Campo from '../piezas/Campo.jsx'
+import Selector from '../piezas/Selector.jsx'
 
 const ALGORITMOS = { rf: 'Random Forest', gbt: 'GBT' }
 const VARIABLES = {
@@ -48,15 +51,13 @@ export default function Modelo({ estado }) {
           <h1>Detecta el {pct(elegido.prueba.recall)} de los brotes</h1>
           <p className="tenue">{ENFERMEDADES[enfermedad]}: {ALGORITMOS[m.algoritmo]}, con {h} semanas de anticipación, en datos de 2025 y 2026 que no vio al entrenar.</p>
         </div>
-        <div className="fila">
+        <div className="fila controles">
           {enfermedades.length > 1 && (
-            <select aria-label="Enfermedad" value={enfermedad} onChange={(e) => setEnfermedad(e.target.value)}>
-              {enfermedades.map((e) => <option key={e} value={e}>{ENFERMEDADES[e]}</option>)}
-            </select>
+            <Campo etiqueta="Enfermedad">
+              <Selector etiqueta="Enfermedad" valor={enfermedad} opciones={enfermedades.map((e) => [e, ENFERMEDADES[e]])} onCambio={setEnfermedad} />
+            </Campo>
           )}
-          <div className="segmentos" role="group" aria-label="Anticipación">
-            {[2, 3, 4].map((x) => <button key={x} aria-pressed={x === h} onClick={() => setH(x)}>{x} semanas</button>)}
-          </div>
+          <Anticipacion valor={h} onCambio={setH} />
         </div>
       </div>
       <div className="cuerpo">
