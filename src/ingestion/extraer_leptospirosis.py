@@ -8,7 +8,7 @@ Uso:
     python extraer_leptospirosis.py --prueba          # 3 PDF, muestra la tabla, no escribe CSV
     python extraer_leptospirosis.py                   # corre todos y escribe el CSV
     python extraer_leptospirosis.py --debug pdfs/X.pdf   # ver texto y tablas de un PDF
-    python extraer_leptospirosis.py --col 3           # fuerza la columna del acumulado (base 0)
+    python extraer_leptospirosis.py --inventario      # qué boletines existen, sin descargar
 """
 import argparse
 import csv
@@ -115,24 +115,39 @@ def descargar(sesion, it):
 def detectar_se_anio(texto, nombre, fecha):
     t = texto[:4000]
     avisos = []
-    se_txt = None
+    # 1) encabezado del boletín: "ECUADOR 2024 SE 01-37" o "ECUADOR 2026 SE 48" (el más fiable)
+    se_enc = anio_enc = None
+    m = re.search(r"ECUADOR\s+(20[12]\d)\s+SE\s*(?:(\d{1,2})\s*-\s*)?(\d{1,2})\b", t, re.I)
+    if m:
+        anio_enc, se_enc = int(m.group(1)), int(m.group(3))
+    # 2) nombre del archivo; "SE-01-25_2025" es el rango SE 1 a 25 de 2025, no la semana 1
+    se_nom = anio_nom = None
+    m = re.search(r"(?<![A-Za-z])SEM?[-_ ]*0?1[-_](\d{1,2})[-_](20[12]\d)", nombre, re.I)
+    if m:
+        se_nom, anio_nom = int(m.group(1)), int(m.group(2))
+    else:
+        m = re.search(r"(?<![A-Za-z])SEM?[-_ ]*(\d{1,2})(?!\d)", nombre, re.I)
+        if m:
+            se_nom = int(m.group(1))
+        m = re.search(r"(20[12]\d)", nombre)
+        if m:
+            anio_nom = int(m.group(1))
+    # 3) texto suelto (último recurso)
+    se_txt = anio_txt = None
     m = (re.search(r"semana\s+epidemiol[oó]gica\s*(?:n[°ºo.]*\s*)?(\d{1,2})", t, re.I)
          or re.search(r"\bSE\.?\s*(\d{1,2})\b", t, re.I))
     if m:
         se_txt = int(m.group(1))
-    m = re.search(r"(?<![A-Za-z])SEM?[-_ ]*(\d{1,2})(?!\d)", nombre, re.I)
-    se_nom = int(m.group(1)) if m else None
-    se = se_nom or se_txt
-    if se_txt and se_nom and se_txt != se_nom:
-        avisos.append(f"SE distinta: texto={se_txt} nombre={se_nom} (se usa el nombre)")
-
     anios = re.findall(r"\b(20[12]\d)\b", t)
-    anio_txt = int(Counter(anios).most_common(1)[0][0]) if anios else None
-    m = re.search(r"(20[12]\d)", nombre)
-    anio_nom = int(m.group(1)) if m else None
-    anio = anio_nom or anio_txt
-    if anio_txt and anio_nom and anio_txt != anio_nom:
-        avisos.append(f"año distinto: texto={anio_txt} nombre={anio_nom} (se usa el nombre)")
+    if anios:
+        anio_txt = int(Counter(anios).most_common(1)[0][0])
+
+    se = se_enc or se_nom or se_txt
+    anio = anio_enc or anio_nom or anio_txt
+    if se_enc and se_nom and se_enc != se_nom:
+        avisos.append(f"SE distinta: encabezado={se_enc} nombre={se_nom} (se usa el encabezado)")
+    if anio_enc and anio_nom and anio_enc != anio_nom:
+        avisos.append(f"año distinto: encabezado={anio_enc} nombre={anio_nom} (se usa el encabezado)")
     if anio is None:
         anio = int(fecha[:4])
         avisos.append("año tomado de la fecha de publicación")
@@ -140,86 +155,86 @@ def detectar_se_anio(texto, nombre, fecha):
 
 
 # ---------- tabla de leptospirosis ----------
-def leer_filas(filas, col_forzada=None):
-    filas = [[(c or "").replace("\n", " ").strip() for c in f] for f in filas]
-    datos = []
-    for i, f in enumerate(filas):
-        for j, c in enumerate(f):
-            pid = prov_id(c)
-            if pid:
-                datos.append((pid, i, j))
-                break
-    if len(datos) < 10:
+def _tabla_por_anclas(page):
+    """Recorta la tabla 'Prov.Domic ... Total' usando su encabezado y la fila Total como anclas.
+    Sirve para el formato viejo (una columna) y el nuevo (SE 01-N | SE N | Total):
+    en ambos, el ACUMULADO de la provincia es el último entero de su fila."""
+    words = page.extract_words()
+    hdr = None
+    for i, w in enumerate(words):
+        t = norm(w["text"])
+        sig = norm(words[i + 1]["text"]) if i + 1 < len(words) else ""
+        if t.startswith("prov") and ("domic" in t or sig.startswith("domic")):
+            hdr = w
+            break
+    if hdr is None:
         return None
-    pcol = Counter(j for _, _, j in datos).most_common(1)[0][0]
-    datos = [d for d in datos if d[2] == pcol]
-    primera = min(i for _, i, _ in datos)
-    encabezado = filas[:primera]
-    ncols = max(len(f) for f in filas)
-
-    col = col_forzada
-    if col is None:  # columna cuyo encabezado dice "acumulado"
-        for j in range(ncols):
-            if j == pcol:
-                continue
-            h = norm(" ".join(f[j] for f in encabezado if j < len(f)))
-            if "acumul" in h:
-                col = j
-                break
-    if col is None:  # primera columna con enteros a la derecha de la provincia
-        for j in range(pcol + 1, ncols):
-            vals = [entero(filas[i][j]) for _, i, _ in datos if j < len(filas[i])]
-            if sum(v is not None for v in vals) >= 0.7 * len(datos):
-                col = j
-                break
-    if col is None or col == pcol:
+    tot = None
+    for w in words:
+        if (norm(w["text"]) == "total" and w["top"] > hdr["top"] + 5
+                and abs(w["x0"] - hdr["x0"]) < 25 and (tot is None or w["top"] < tot["top"])):
+            tot = w
+    if tot is None:
         return None
-
-    out = {}
-    for pid, i, _ in datos:
-        v = entero(filas[i][col]) if col < len(filas[i]) else None
-        if v is not None:
-            out[pid] = v
-    if sum(out.values()) == 0:  # tabla vacía o columna equivocada
+    fila = sorted((w for w in words if abs(w["top"] - tot["top"]) < 3 and w["x0"] > tot["x1"]
+                   and re.fullmatch(r"\d+", w["text"])), key=lambda w: w["x0"])
+    # límite derecho: la columna 'Total' del encabezado (formato nuevo); si no existe, se agrupa por cercanía
+    htot = next((w for w in words if norm(w["text"]) == "total" and abs(w["top"] - hdr["top"]) < 3
+                 and w["x0"] > hdr["x0"] + 50), None)
+    nums, x1 = [], tot["x1"]
+    if htot is not None:
+        limite = htot["x1"] + 15
+        nums = [int(w["text"]) for w in fila if w["x0"] < limite]
+        x1 = max([w["x1"] for w in fila if w["x0"] < limite] or [htot["x1"]])
+    else:
+        previo = None
+        for w in fila:
+            if previo is not None and w["x0"] - previo > 60:
+                break
+            nums.append(int(w["text"]))
+            previo = x1 = w["x1"]
+    if not nums:
         return None
-    return out, col, pcol
+    total_pdf = nums[-1]
+    caja = (max(hdr["x0"] - 3, 0), max(hdr["top"] - 2, 0),
+            min(x1 + 3, page.width), min(tot["bottom"] + 2, page.height))
+    texto = page.crop(caja).extract_text() or ""
+
+    datos, pend, sin_reconocer = {}, None, []
+    for linea in texto.splitlines():
+        n = norm(linea.replace("\ufffd", "n"))  # CAÑAR llega a veces como CA?AR
+        if n.startswith("total"):
+            break
+        nombre = re.split(r"\s\d", n)[0].strip()
+        ints = [int(x) for x in re.findall(r"\d+", n)]
+        pid = prov_id(nombre)
+        if pid:
+            if ints:
+                datos[pid], pend = ints[-1], None
+            else:
+                pend = pid  # nombre partido en dos líneas: el número viene en la siguiente
+        elif pend and re.fullmatch(r"\d+(\s+\d+)*", n):
+            datos[pend], pend = int(n.split()[-1]), None
+        elif ints and len(nombre) > 2 and not nombre.startswith("prov"):
+            sin_reconocer.append(f"{nombre} {ints[-1]}")
+    if len(datos) < 5:
+        return None
+    suma = sum(datos.values())
+    aviso = "" if suma == total_pdf else f" | AVISO: suma {suma} != Total del PDF {total_pdf}"
+    if sin_reconocer and aviso:
+        aviso += f" | filas sin provincia reconocida: {sin_reconocer[:4]}"
+    return datos, aviso
 
 
-def extraer_leptospirosis(pdf, col_forzada=None):
+def extraer_leptospirosis(pdf):
     """Devuelve (dict provincia_id -> acumulado, info) o (None, motivo)."""
-    ajustes = [None, {"vertical_strategy": "text", "horizontal_strategy": "text"}]
-    mejor = None
     for npag, page in enumerate(pdf.pages, start=1):
         if "leptospirosis" not in norm(page.extract_text() or ""):
             continue
-        for aj in ajustes:
-            try:
-                tablas = page.find_tables(aj) if aj else page.find_tables()
-            except Exception:
-                continue
-            for tb in tablas:
-                res = leer_filas(tb.extract(), col_forzada)
-                if not res:
-                    continue
-                datos, col, pcol = res
-                sobre = ""
-                top = tb.bbox[1]
-                if top > 5:
-                    try:
-                        sobre = norm(page.crop((0, max(0, top - 90), page.width, top)).extract_text() or "")
-                    except Exception:
-                        pass
-                propio = norm(" ".join(" ".join(c or "" for c in f) for f in tb.extract()))
-                menciona = "leptospirosis" in sobre or "leptospirosis" in propio
-                puntaje = (menciona, len(datos))
-                if mejor is None or puntaje > mejor[0]:
-                    mejor = (puntaje, datos, f"pág {npag}, columna {col}, estrategia {'texto' if aj else 'líneas'}"
-                             + ("" if menciona else ", SIN título leptospirosis cerca"))
-            if mejor and mejor[0][0]:
-                break  # ya hay una tabla claramente de leptospirosis
-    if not mejor:
-        return None, "no se encontró tabla de leptospirosis con provincias"
-    return mejor[1], mejor[2]
+        res = _tabla_por_anclas(page)
+        if res:
+            return res[0], f"pág {npag}, {len(res[0])} provincias{res[1]}"
+    return None, "no se encontró la tabla Prov.Domic ... Total"
 
 
 # ---------- depuración ----------
@@ -243,7 +258,7 @@ def main():
     ap.add_argument("--prueba", action="store_true", help="procesa 3 PDF y muestra la tabla, sin escribir CSV")
     ap.add_argument("--debug", metavar="PDF", help="imprime texto y tablas de un PDF")
     ap.add_argument("--todas", action="store_true", help="con --debug, imprime todas las páginas")
-    ap.add_argument("--col", type=int, default=None, help="columna (base 0) del acumulado, si falla la detección")
+    ap.add_argument("--inventario", action="store_true", help="solo lista los boletines por año de subida (inventario.txt)")
     args = ap.parse_args()
 
     if args.debug:
@@ -257,6 +272,15 @@ def main():
     print(f"{len(items)} PDF candidatos (2021 en adelante por fecha de subida)")
     if not items:
         sys.exit("No se encontró ningún PDF. Revisa tu conexión o abre la URL de la API en el navegador.")
+
+    if args.inventario:
+        por_anio = Counter(it["date"][:4] for it in items)
+        print("PDF por año de subida:", dict(sorted(por_anio.items())))
+        with open("inventario.txt", "w", encoding="utf-8") as f:
+            for it in items:
+                f.write(f"{it['date_gmt'][:10]}  {Path(it['source_url']).name}\n")
+        print("Lista completa en inventario.txt")
+        return
 
     if args.prueba:
         idx = sorted({0, len(items) // 2, len(items) - 1})
@@ -277,7 +301,7 @@ def main():
                 if not (ANIO_MIN <= anio <= ANIO_MAX):
                     print(f"[fuera de rango] {nombre}: año {anio}")
                     continue
-                datos, info = extraer_leptospirosis(pdf, args.col)
+                datos, info = extraer_leptospirosis(pdf)
         except Exception as e:  # un PDF dañado no debe tumbar todo
             print(f"[ERROR] {nombre}: {e}")
             continue
