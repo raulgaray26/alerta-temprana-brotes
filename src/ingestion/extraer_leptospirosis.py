@@ -193,8 +193,10 @@ def _tabla_por_anclas(page):
         t = norm(w["text"])
         sig = norm(words[i + 1]["text"]) if i + 1 < len(words) else ""
         sig2 = norm(words[i + 2]["text"]) if i + 2 < len(words) else ""
-        if t.startswith("prov") and ("domic" in t or sig.startswith("domic")
-                                     or (sig == "de" and sig2.startswith("domic"))):
+        # formato 2022 (SE 23-33): "PROVINCIA | SE 01-26 | Total" sin la palabra Domicilio
+        simple = t == "provincia" and sig == "se" and re.match(r"\d", sig2)
+        if simple or (t.startswith("prov") and ("domic" in t or sig.startswith("domic")
+                                                or (sig == "de" and sig2.startswith("domic")))):
             res = _tabla_desde_encabezado(page, words, w)
             if res:
                 return res
@@ -205,7 +207,7 @@ def _tabla_desde_encabezado(page, words, hdr):
     tot = None
     for w in words:
         if (norm(w["text"]) == "total" and w["top"] > hdr["top"] + 5
-                and abs(w["x0"] - hdr["x0"]) < 25 and (tot is None or w["top"] < tot["top"])):
+                and -90 < w["x0"] - hdr["x0"] < 60 and (tot is None or w["top"] < tot["top"])):
             tot = w
     if tot is None:
         return None
@@ -229,7 +231,7 @@ def _tabla_desde_encabezado(page, words, hdr):
     if not nums:
         return None
     total_pdf = nums[-1]
-    caja = (max(hdr["x0"] - 3, 0), max(hdr["top"] - 2, 0),
+    caja = (max(min(hdr["x0"], tot["x0"]) - 3, 0), max(hdr["top"] - 2, 0),
             min(x1 + 3, page.width), min(tot["bottom"] + 2, page.height))
     texto = page.crop(caja).extract_text() or ""
 
@@ -238,18 +240,22 @@ def _tabla_desde_encabezado(page, words, hdr):
         n = norm(linea.replace("\ufffd", "n"))  # CAÑAR llega a veces como CA?AR
         if n.startswith("total"):
             break
-        nombre = re.split(r"\s\d", n)[0].strip()
-        ints = [_num(x) for x in re.findall(NUM, n)]
-        pid = prov_id(nombre)
-        if pid:
-            if ints:
-                datos[pid], pend = ints[-1], None
-            else:
-                pend = pid  # nombre partido en dos líneas: el número viene en la siguiente
-        elif pend and re.fullmatch(rf"(?:{NUM})(?:\s+(?:{NUM}))*", n):
+        if pend and re.fullmatch(rf"(?:{NUM})(?:\s+(?:{NUM}))*", n):
             datos[pend], pend = _num(n.split()[-1]), None
-        elif ints and len(nombre) > 2 and not nombre.startswith("prov"):
-            sin_reconocer.append(f"{nombre} {ints[-1]}")
+            continue
+        # una línea puede traer dos provincias ("GUAYAS 4 4 ZAMORA CHINCHIPE 3 3"): se separan
+        segs = re.findall(rf"([^\d\s][^\d]*?)\s+((?:{NUM})(?:\s+(?:{NUM}))*)(?=\s|$)", n) or [(n, "")]
+        for nombre, nums_txt in segs:
+            nombre = nombre.strip()
+            ints = [_num(x) for x in re.findall(NUM, nums_txt)]
+            pid = prov_id(nombre)
+            if pid:
+                if ints:
+                    datos[pid], pend = ints[-1], None
+                else:
+                    pend = pid  # nombre partido en dos líneas: el número viene en la siguiente
+            elif ints and len(nombre) > 2 and not nombre.startswith("prov"):
+                sin_reconocer.append(f"{nombre} {ints[-1]}")
     suma = sum(datos.values())
     # al inicio del año hay pocas provincias: se acepta con menos de 5 solo si la suma cuadra
     if not datos or (len(datos) < 5 and suma != total_pdf):
