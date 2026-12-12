@@ -10,7 +10,7 @@ Le falta:
    - Cobertura: 2021 solo SE 25-26; 2022 SE 23-28, 30-33, 42-47 y 49-52; 2023 SE 5-52 sin 13, 28-30 y 38; 2024 SE 1-52 sin 6-14 y 16; 2025 SE 1-53 sin 23-25 y 47; 2026 SE 1-48 completo.
    - En las semanas sin dato, `casos_semana` queda vacío, no 0. También queda vacío si falta el boletín anterior o si el acumulado baja (12 filas, la más grave 2026 SE 27 Manabí, donde el PDF del MSP trae 7 en vez de unos 116).
    - No se pudieron leer 2023 SE 1-4 (PDF sin texto, es una imagen) ni 2025 SE 23-25 (la tabla no aparece en el texto). El resto de huecos son boletines que no están en el portal.
-   - Pendiente: decidir con Raúl desde qué fecha se entrena (mediados de 2022, buscar los boletines que faltan en OPS/PLISA, o aceptar menos historia).
+   - Decidido: 2022 forma el primer canal endémico; se entrena con 2023–2024 y se prueba con 2025–2026. El sistema acepta `casos_semana` vacío.
 2. **Dengue de 2020.** No está en la gaceta actual; hay que buscarlo en gacetas viejas. Es opcional.
 3. **Revisar el modelo.** Entender y poder explicar por qué se prioriza el recall, y si conviene otro umbral a 4 semanas.
 

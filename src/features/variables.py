@@ -17,7 +17,8 @@ COLUMNAS = [
     "lluvia_acum_4", "umbral_objetivo", "razon_umbral", "semana_sin", "semana_cos",
 ]
 # Donde casi no hay casos, media + 2 DE queda en 1 o 2 y cualquier caso aislado sería «brote».
-MINIMO_BROTE = {"dengue": 5}
+# En leptospirosis la mayoría de semanas tienen 0 casos: un caso aislado no cuenta como brote.
+MINIMO_BROTE = {"dengue": 5, "leptospirosis": 1}
 SIN_OBSERVACION = -1.0  # agua_pct sin imagen: los árboles la separan; no equivale a 0 %
 
 

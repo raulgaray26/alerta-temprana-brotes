@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { num, pct, useApi } from '../datos.js'
+import { ENFERMEDADES, num, pct, useApi } from '../datos.js'
 
 const ALGORITMOS = { rf: 'Random Forest', gbt: 'GBT' }
 const VARIABLES = {
@@ -27,9 +27,11 @@ function Matriz({ m, titulo, nota }) {
 
 export default function Modelo({ estado }) {
   const [h, setH] = useState(2)
+  const [enfermedad, setEnfermedad] = useState('dengue')
   const [datos, error] = useApi('/api/modelo')
-  const [tablero] = useApi('/api/tablero?enfermedad=dengue', estado?.conteo?.['alertas-riesgo'])
-  const m = datos?.modelos?.find((x) => x.horizonte === h && x.enfermedad === 'dengue')
+  const [tablero] = useApi(`/api/tablero?enfermedad=${enfermedad}`, estado?.conteo?.['alertas-riesgo'])
+  const m = datos?.modelos?.find((x) => x.horizonte === h && x.enfermedad === enfermedad)
+  const enfermedades = [...new Set((datos?.modelos || []).map((x) => x.enfermedad))]
   if (error) return <div className="vacio"><h2>Modelo no disponible</h2><p>{error}. Vuelve a abrir esta página en unos minutos.</p></div>
   if (!m) return <div className="vacio"><p>Cargando el modelo…</p></div>
   const elegido = m.candidatos[m.algoritmo]
@@ -44,10 +46,17 @@ export default function Modelo({ estado }) {
       <div className="cabecera">
         <div>
           <h1>Detecta el {pct(elegido.prueba.recall)} de los brotes</h1>
-          <p className="tenue">{ALGORITMOS[m.algoritmo]}, con {h} semanas de anticipación, en datos de 2025 y 2026 que no vio al entrenar.</p>
+          <p className="tenue">{ENFERMEDADES[enfermedad]}: {ALGORITMOS[m.algoritmo]}, con {h} semanas de anticipación, en datos de 2025 y 2026 que no vio al entrenar.</p>
         </div>
-        <div className="segmentos" role="group" aria-label="Anticipación">
-          {[2, 3, 4].map((x) => <button key={x} aria-pressed={x === h} onClick={() => setH(x)}>{x} semanas</button>)}
+        <div className="fila">
+          {enfermedades.length > 1 && (
+            <select aria-label="Enfermedad" value={enfermedad} onChange={(e) => setEnfermedad(e.target.value)}>
+              {enfermedades.map((e) => <option key={e} value={e}>{ENFERMEDADES[e]}</option>)}
+            </select>
+          )}
+          <div className="segmentos" role="group" aria-label="Anticipación">
+            {[2, 3, 4].map((x) => <button key={x} aria-pressed={x === h} onClick={() => setH(x)}>{x} semanas</button>)}
+          </div>
         </div>
       </div>
       <div className="cuerpo">
@@ -59,7 +68,7 @@ export default function Modelo({ estado }) {
               <tr key={n}><td style={{ fontWeight: e ? 600 : 400 }}>{n}{e ? ' (elegido)' : ''}</td>{METRICAS.map((k) => <td key={k} className="der num">{p[k] == null ? '—' : p[k].toFixed(2)}</td>)}</tr>
             ))}</tbody>
           </table></div>
-          <p className="tenue chico" style={{ marginTop: 12 }}>Un brote sin aviso cuesta más que una falsa alarma, por eso manda el recall y el umbral se ajusta con F2, que le da más peso. El algoritmo y el umbral se eligieron con 2023 y 2024, nunca con la prueba.</p>
+          <p className="tenue chico" style={{ marginTop: 12 }}>Un brote sin aviso cuesta más que una falsa alarma, por eso manda el recall y el umbral se ajusta con F2, que le da más peso. El algoritmo y el umbral se eligieron con {(m.anios_validacion || [2023, 2024]).join(' y ')}, nunca con la prueba.</p>
         </section>
         <div className="dos">
           <section className="tarjeta">

@@ -1,7 +1,9 @@
 """Entrena y compara Random Forest y GBT por enfermedad y horizonte.
 
-Validación temporal (nunca aleatoria): ajuste 2022 → valida 2023; ajuste 2022–2023 → valida
-2024. Con esa validación se eligen algoritmo y umbral. La prueba 2025–2026 se evalúa al final.
+Validación temporal (nunca aleatoria), con los años de entrenamiento que tengan brotes y no
+brotes. Dengue: ajuste 2022 → valida 2023; ajuste 2022–2023 → valida 2024. Leptospirosis,
+con boletines solo desde mediados de 2022: ajuste 2023 → valida 2024. Con esa validación se
+eligen algoritmo y umbral. La prueba 2025–2026 se evalúa al final.
 """
 
 import argparse
@@ -18,7 +20,7 @@ from pyspark.sql import functions as F
 from src.common.spark import ANIO_PRUEBA, HORIZONTES, MODELS, PROCESSED, escribir_texto, existe, leer_texto, sesion
 from src.features.variables import COLUMNAS
 
-VERSION = "v3"  # cambiarla hace que el siguiente `up` reentrene; v3: agua de Sentinel-1
+VERSION = "v4"  # cambiarla hace que el siguiente `up` reentrene; v4: leptospirosis
 MANIFIESTO = f"{MODELS}/manifiesto.json"
 
 
@@ -71,11 +73,22 @@ def mejor_umbral(pares):
     return max((round(0.1 + 0.025 * i, 3) for i in range(29)), key=f2)
 
 
-def entrenables(datos):
-    """Enfermedades con brotes y no brotes en 2022, el primer año de ajuste, en todos los horizontes."""
-    filas = datos.where("anio_objetivo = 2022").groupBy("enfermedad", "horizonte_semanas").agg(F.min("brote").alias("a"), F.max("brote").alias("b")).collect()
-    buenas = [f.enfermedad for f in filas if f.a == 0 and f.b == 1]
-    return sorted(e for e in set(buenas) if buenas.count(e) == len(HORIZONTES))
+def anios_utiles(datos):
+    """Por enfermedad, años de entrenamiento con brotes y no brotes en todos los horizontes.
+
+    Hacen falta al menos dos: uno para ajustar y otro para validar.
+    """
+    filas = (datos.where(F.col("anio_objetivo") < ANIO_PRUEBA).groupBy("enfermedad", "anio_objetivo", "horizonte_semanas")
+             .agg(F.min("brote").alias("a"), F.max("brote").alias("b")).collect())
+    utiles = {}
+    for f in filas:
+        if f.a == 0 and f.b == 1:
+            utiles.setdefault((f.enfermedad, f.anio_objetivo), set()).add(f.horizonte_semanas)
+    anios = {}
+    for (enfermedad, anio), horizontes in utiles.items():
+        if len(horizontes) == len(HORIZONTES):
+            anios.setdefault(enfermedad, []).append(anio)
+    return {e: sorted(a) for e, a in anios.items() if len(a) >= 2}
 
 
 def main():
@@ -89,18 +102,20 @@ def main():
         return
     datos = spark.read.option("basePath", f"{PROCESSED}/features").parquet(f"{PROCESSED}/features").where("brote is not null").cache()
     modelos = []
-    enfermedades = entrenables(datos)
+    utiles = anios_utiles(datos)
     for f in datos.select("enfermedad").distinct().collect():
-        if f.enfermedad not in enfermedades:
-            print(f"{f.enfermedad}: faltan casos de 2021 y 2022, se omite", flush=True)
-    for enfermedad in enfermedades:
+        if f.enfermedad not in utiles:
+            print(f"{f.enfermedad}: menos de dos años con brotes antes de {ANIO_PRUEBA}, se omite", flush=True)
+    for enfermedad, anios in sorted(utiles.items()):
+        print(enfermedad, "años de entrenamiento:", anios, flush=True)
         for h in HORIZONTES:
             d = datos.where((F.col("enfermedad") == enfermedad) & (F.col("horizonte_semanas") == h)).repartition(4).cache()
-            entrena, prueba = d.where(F.col("anio_objetivo") < ANIO_PRUEBA), d.where(F.col("anio_objetivo") >= ANIO_PRUEBA)
+            entrena = d.where(F.col("anio_objetivo").isin(anios))
+            prueba = d.where(F.col("anio_objetivo") >= ANIO_PRUEBA)
             candidatos = {}
             for algoritmo in ("rf", "gbt"):
                 validacion = None
-                for anio in (2023, 2024):
+                for anio in anios[1:]:
                     m = ajustar(algoritmo, entrena.where(F.col("anio_objetivo") < anio))
                     q = puntuar(m, entrena.where(F.col("anio_objetivo") == anio)).select("p", "brote")
                     validacion = q if validacion is None else validacion.unionByName(q)
@@ -120,11 +135,12 @@ def main():
             modelos.append(dict(
                 enfermedad=enfermedad, horizonte=h, version=VERSION, algoritmo=elegido,
                 ruta=f"/models/{enfermedad}/h{h}/{VERSION}/{elegido}", umbral_alto=alto, umbral_medio=round(alto / 2, 3),
-                filas_entrenamiento=entrena.count(), filas_prueba=prueba.count(), candidatos=candidatos, ingenuo=ingenuo))
+                filas_entrenamiento=entrena.count(), filas_prueba=prueba.count(), candidatos=candidatos, ingenuo=ingenuo,
+                anios_entrenamiento=anios, anios_validacion=anios[1:]))
             d.unpersist()
     escribir_texto(spark, MANIFIESTO, json.dumps(dict(
         generado=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), variables=COLUMNAS,
-        entrenamiento="objetivos 2022–2024 (2021 solo forma la referencia)", prueba="objetivos 2025–2026",
+        entrenamiento="ver anios_entrenamiento de cada modelo; el primer año de datos solo forma la referencia", prueba="objetivos 2025–2026",
         criterio="mayor AUC en validación; umbral por F2 en validación", modelos=modelos), ensure_ascii=False))
     spark.stop()
 
