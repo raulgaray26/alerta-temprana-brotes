@@ -68,6 +68,13 @@ def prov_id(celda):
     return None
 
 
+NUM = r"\d{1,3}(?:[.,]\d{3})+|\d+"   # 977, 1,006, 1.006
+
+
+def _num(s):
+    return int(re.sub(r"[.,]", "", s))
+
+
 def entero(celda):
     s = (celda or "").replace("\u00a0", "").replace(" ", "")
     if s in ("-", "–", "—"):
@@ -203,21 +210,21 @@ def _tabla_desde_encabezado(page, words, hdr):
     if tot is None:
         return None
     fila = sorted((w for w in words if abs(w["top"] - tot["top"]) < 3 and w["x0"] > tot["x1"]
-                   and re.fullmatch(r"\d+", w["text"])), key=lambda w: w["x0"])
+                   and re.fullmatch(NUM, w["text"])), key=lambda w: w["x0"])
     # límite derecho: la columna 'Total' del encabezado (formato nuevo); si no existe, se agrupa por cercanía
     htot = next((w for w in words if norm(w["text"]) == "total" and abs(w["top"] - hdr["top"]) < 3
                  and w["x0"] > hdr["x0"] + 50), None)
     nums, x1 = [], tot["x1"]
     if htot is not None:
         limite = htot["x1"] + 15
-        nums = [int(w["text"]) for w in fila if w["x0"] < limite]
+        nums = [_num(w["text"]) for w in fila if w["x0"] < limite]
         x1 = max([w["x1"] for w in fila if w["x0"] < limite] or [htot["x1"]])
     else:
         previo = None
         for w in fila:
             if previo is not None and w["x0"] - previo > 60:
                 break
-            nums.append(int(w["text"]))
+            nums.append(_num(w["text"]))
             previo = x1 = w["x1"]
     if not nums:
         return None
@@ -232,15 +239,15 @@ def _tabla_desde_encabezado(page, words, hdr):
         if n.startswith("total"):
             break
         nombre = re.split(r"\s\d", n)[0].strip()
-        ints = [int(x) for x in re.findall(r"\d+", n)]
+        ints = [_num(x) for x in re.findall(NUM, n)]
         pid = prov_id(nombre)
         if pid:
             if ints:
                 datos[pid], pend = ints[-1], None
             else:
                 pend = pid  # nombre partido en dos líneas: el número viene en la siguiente
-        elif pend and re.fullmatch(r"\d+(\s+\d+)*", n):
-            datos[pend], pend = int(n.split()[-1]), None
+        elif pend and re.fullmatch(rf"(?:{NUM})(?:\s+(?:{NUM}))*", n):
+            datos[pend], pend = _num(n.split()[-1]), None
         elif ints and len(nombre) > 2 and not nombre.startswith("prov"):
             sin_reconocer.append(f"{nombre} {ints[-1]}")
     suma = sum(datos.values())
@@ -253,18 +260,60 @@ def _tabla_desde_encabezado(page, words, hdr):
     return datos, aviso
 
 
-def extraer_leptospirosis(pdf):
-    """Devuelve (dict provincia_id -> acumulado, info) o (None, motivo)."""
-    for npag, page in enumerate(pdf.pages, start=1):
-        if "leptospirosis" not in norm(page.extract_text() or ""):
+def _tabla_primera_semana(page):
+    """Boletines de la SE 1: la tabla trae 'SE 02-52 | SE 01' del año anterior y la columna del año nuevo
+    ('2025 SE 01', '2026 SE 01'). El valor que interesa es el de la última columna con ese título."""
+    for tb in page.find_tables():
+        filas = tb.extract()
+        col = hdr_i = None
+        for i, fila in enumerate(filas):
+            celdas = [norm(c or "") for c in fila]
+            if any(c.startswith("prov") for c in celdas) and "domic" in " ".join(celdas):
+                cols = [j for j, c in enumerate(celdas) if re.fullmatch(r"20\d\d se ?0?1", c)]
+                if cols:
+                    col, hdr_i = cols[-1], i
+                    break
+        if col is None:
             continue
-        res = _tabla_por_anclas(page)
+        datos, total = {}, None
+        for fila in filas[hdr_i + 1:]:
+            nombre = next((c for c in fila if c), "")
+            if "\n" in nombre or len(nombre) > 32:
+                continue  # texto del mapa
+            celda = fila[col] if col < len(fila) else None
+            valor = entero(celda) if celda else 0
+            if norm(nombre).startswith("total"):
+                total = valor
+                break
+            pid = prov_id(nombre)
+            if pid and valor is not None:
+                datos[pid] = valor
+        if datos:
+            suma = sum(datos.values())
+            aviso = "" if total is None or suma == total else f" | AVISO: suma {suma} != Total del PDF {total}"
+            return datos, " (columna del año nuevo)" + aviso
+    return None
+
+
+def extraer_leptospirosis(pdf, se=None):
+    """Devuelve (dict provincia_id -> acumulado, info) o (None, motivo)."""
+    paginas = list(enumerate(pdf.pages, start=1))
+    con_lepto = [(n, p) for n, p in paginas if "leptospirosis" in norm(p.extract_text() or "")]
+    # primero las páginas que mencionan leptospirosis; si ninguna trae la tabla, se prueban las demás
+    for npag, page in con_lepto + [x for x in paginas if x not in con_lepto]:
+        res = (_tabla_primera_semana(page) if se == 1 else None) or _tabla_por_anclas(page)
         if res:
             return res[0], f"pág {npag}, {len(res[0])} provincias{res[1]}"
     return None, "no se encontró la tabla Prov.Domic ... Total"
 
 
 # ---------- depuración ----------
+def _limpio(t):
+    """Algunos PDF traen caracteres de control (ligaduras ti/fi) que hacen que el editor trate el .txt como binario."""
+    return re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", "?", t or "")
+
+
+
 def modo_debug(ruta, todas=False, salida=None):
     if salida:  # escribe en UTF-8 (la redirección > de PowerShell daña los acentos)
         with open(salida, "w", encoding="utf-8") as f:
@@ -281,11 +330,11 @@ def modo_debug(ruta, todas=False, salida=None):
             if not todas and "leptospirosis" not in norm(page.extract_text() or ""):
                 continue
             print(f"\n===== PÁGINA {n} =====")
-            print(page.extract_text())
+            print(_limpio(page.extract_text()))
             for k, tb in enumerate(page.find_tables()):
                 print(f"--- tabla {k} ---")
                 for fila in tb.extract():
-                    print(fila)
+                    print(_limpio(str(fila)))
 
 
 # ---------- principal ----------
@@ -339,7 +388,7 @@ def main():
                 if not (ANIO_MIN <= anio <= ANIO_MAX):
                     print(f"[fuera de rango] {nombre}: año {anio}")
                     continue
-                datos, info = extraer_leptospirosis(pdf)
+                datos, info = extraer_leptospirosis(pdf, se)
         except Exception as e:  # un PDF dañado no debe tumbar todo
             print(f"[ERROR] {nombre}: {e}")
             continue
@@ -368,6 +417,13 @@ def main():
 
     # casos semanales = acumulado - acumulado de la semana anterior
     filas = []
+    dudoso = set()  # (anio, se, provincia) cuyo acumulado BAJÓ respecto a la semana anterior
+    for (anio, se) in sorted(boletines):
+        ant = boletines.get((anio, se - 1))
+        if ant and se > 1:
+            for pid in TODOS_IDS:
+                if boletines[(anio, se)]["cum"].get(pid, 0) < ant["cum"].get(pid, 0):
+                    dudoso.add((anio, se, pid))
     for (anio, se) in sorted(boletines):
         b = boletines[(anio, se)]
         prev = boletines.get((anio, se - 1))
@@ -376,8 +432,8 @@ def main():
             cum = b["cum"].get(pid, 0)
             if se == 1:
                 casos = cum
-            elif prev is None:
-                casos = ""
+            elif prev is None or (anio, se, pid) in dudoso or (anio, se - 1, pid) in dudoso:
+                casos = ""  # sin boletín anterior, o el acumulado bajó (dato dudoso): se deja vacío
             else:
                 casos = max(cum - prev["cum"].get(pid, 0), 0)
             filas.append([pid, anio, se, "leptospirosis", casos,
@@ -389,6 +445,11 @@ def main():
         w.writerows(filas)
 
     print(f"\nEscrito {SALIDA} con {len(filas)} filas")
+    if dudoso:
+        print(f"ATENCIÓN: {len(dudoso)} filas con acumulado que BAJA (se dejan vacías):")
+        for a_, s_, p_ in sorted(dudoso)[:40]:
+            print(f"  {a_} SE{s_:02d} provincia {p_}: {boletines[(a_, s_)]['cum'].get(p_, 0)} < "
+                  f"{boletines[(a_, s_ - 1)]['cum'].get(p_, 0)}")
     print("Cobertura por año (semanas con boletín / semanas que faltan):")
     for anio in range(ANIO_MIN, ANIO_MAX + 1):
         tiene = sorted(se for (a, se) in boletines if a == anio)
