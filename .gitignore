@@ -44,7 +44,7 @@ dist/
 pdfs/
 debug_*.txt
 inventario.txt
-casos_leptospirosis.csv
+/casos_leptospirosis.csv
 # Salidas locales del extractor de leptospirosis
 /pdfs/
 /debug_*.txt

@@ -6,7 +6,11 @@ Ya está hecho de su parte: calendario epidemiológico, mapa y población (I2), 
 
 Le falta:
 
-1. **Leptospirosis.** Sacar los casos de las gacetas de Eventos Zoonóticos del MSP y guardarlos en `data/curado/casos_leptospirosis.csv`, con las mismas columnas que `casos_dengue.csv`. Hacen falta las semanas desde 2021 para poder entrenar. No hay que tocar código: el sistema detecta el archivo solo. Los PDF se listan en `https://www.salud.gob.ec/wp-json/wp/v2/media?search=zoonotic&per_page=100`. Traen el acumulado del año por provincia: los casos de una semana son la resta entre dos boletines seguidos.
+1. **Leptospirosis. Hecho.** Los casos están en `data/curado/casos_leptospirosis.csv`, generado con `src/ingestion/extraer_leptospirosis.py`. Los casos de una semana son la resta de los acumulados de dos boletines seguidos.
+   - Cobertura: 2021 solo SE 25-26; 2022 SE 23-28, 30-33, 42-47 y 49-52; 2023 SE 5-52 sin 13, 28-30 y 38; 2024 SE 1-52 sin 6-14 y 16; 2025 SE 1-53 sin 23-25 y 47; 2026 SE 1-48 completo.
+   - En las semanas sin dato, `casos_semana` queda vacío, no 0. También queda vacío si falta el boletín anterior o si el acumulado baja (12 filas, la más grave 2026 SE 27 Manabí, donde el PDF del MSP trae 7 en vez de unos 116).
+   - No se pudieron leer 2023 SE 1-4 (PDF sin texto, es una imagen) ni 2025 SE 23-25 (la tabla no aparece en el texto). El resto de huecos son boletines que no están en el portal.
+   - Pendiente: decidir con Raúl desde qué fecha se entrena (mediados de 2022, buscar los boletines que faltan en OPS/PLISA, o aceptar menos historia).
 2. **Dengue de 2020.** No está en la gaceta actual; hay que buscarlo en gacetas viejas. Es opcional.
 3. **Revisar el modelo.** Entender y poder explicar por qué se prioriza el recall, y si conviene otro umbral a 4 semanas.
 
