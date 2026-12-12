@@ -178,7 +178,7 @@ def detectar_se_anio(texto, nombre, fecha):
     if anio is None:
         anio = int(fecha[:4])
         avisos.append("año tomado de la fecha de publicación")
-    return se, anio, avisos
+    return se, anio, avisos, se_nom
 
 
 # ---------- tabla de leptospirosis ----------
@@ -295,16 +295,33 @@ def _tabla_primera_semana(page):
     return None
 
 
+OTRAS_ENFERMEDADES = (r"rabia|brucelosis|mordedura|hidatid|carbunco|antrax|toxoplasm|chagas|leishmani|"
+                      r"peste|dengue|chikungunya|zika|malaria|tos ferina|hanta|fiebre amarilla")
+
+
 def extraer_leptospirosis(pdf, se=None):
-    """Devuelve (dict provincia_id -> acumulado, info) o (None, motivo)."""
+    """Devuelve (dict provincia_id -> acumulado, info) o (None, motivo).
+    Los boletines mezclan varias enfermedades con tablas 'Prov.Domic ... Total' idénticas:
+    1) se buscan primero las páginas que nombran leptospirosis;
+    2) si ninguna trae la tabla (boletines viejos, donde la tabla cae en otra página), se prueban las
+       demás, pero NUNCA las que por su título son de otra enfermedad (rabia, brucelosis...)."""
     paginas = list(enumerate(pdf.pages, start=1))
-    con_lepto = [(n, p) for n, p in paginas if "leptospirosis" in norm(p.extract_text() or "")]
-    # primero las páginas que mencionan leptospirosis; si ninguna trae la tabla, se prueban las demás
-    for npag, page in con_lepto + [x for x in paginas if x not in con_lepto]:
-        res = (_tabla_primera_semana(page) if se == 1 else None) or _tabla_por_anclas(page)
-        if res:
-            return res[0], f"pág {npag}, {len(res[0])} provincias{res[1]}"
+    textos = {n: norm(p.extract_text() or "") for n, p in paginas}
+    con_lepto = [(n, p) for n, p in paginas if "leptospirosis" in textos[n]]
+    otras = [(n, p) for n, p in paginas if (n, p) not in con_lepto
+             and not re.search(OTRAS_ENFERMEDADES, textos[n][:1500])]
+    for grupo, nota in ((con_lepto, ""), (otras, " | VERIFICAR: página sin la palabra leptospirosis")):
+        for npag, page in grupo:
+            res = (_tabla_primera_semana(page) if se == 1 else None) or _tabla_por_anclas(page)
+            if res:
+                return res[0], f"pág {npag}, {len(res[0])} provincias{res[1]}{nota}"
     return None, "no se encontró la tabla Prov.Domic ... Total"
+
+
+def casos_en_introduccion(texto):
+    """Algunos boletines dicen en la introducción 'se han notificado/registrado N casos': sirve de control."""
+    m = re.findall(r"se han (?:notificado|registrado)\s+(\d[\d.,]*)\s+casos", texto, re.I)
+    return _num(m[-1]) if m else None
 
 
 # ---------- depuración ----------
@@ -381,7 +398,7 @@ def main():
             ruta = descargar(sesion, it)
             with pdfplumber.open(ruta) as pdf:
                 texto = "\n".join((p.extract_text() or "") for p in pdf.pages[:2])
-                se, anio, avisos = detectar_se_anio(texto, nombre, fecha)
+                se, anio, avisos, se_alt = detectar_se_anio(texto, nombre, fecha)
                 if se is None:
                     print(f"[OMITIDO] {nombre}: no se pudo detectar la semana")
                     continue
@@ -395,9 +412,21 @@ def main():
         if datos is None:
             print(f"[SIN TABLA] {nombre} (SE {se}/{anio}): {info}")
             continue
+        intro = casos_en_introduccion(texto)
+        if intro is not None and intro != sum(datos.values()):
+            avisos.append(f"la introducción dice {intro} casos y la tabla suma {sum(datos.values())}: revisar")
+        clave = (anio, se)
+        # el encabezado a veces tiene la semana equivocada (copiado del boletín anterior):
+        # si esa semana ya existe con otro contenido y la del nombre está libre, se usa la del nombre
+        if clave in boletines and se_alt and se_alt != se and (anio, se_alt) not in boletines:
+            if boletines[clave]["cum"] == datos:
+                print(f"[duplicado] {nombre}: mismo contenido que {boletines[clave]['nombre']}, se ignora")
+                continue
+            avisos.append(f"la SE {se} del encabezado ya existe con otro contenido; se usa SE {se_alt} del nombre")
+            se = se_alt
+            clave = (anio, se)
         for a in avisos:
             print(f"[aviso] {nombre}: {a}")
-        clave = (anio, se)
         if clave in boletines and boletines[clave]["fecha"] <= fecha:
             continue  # duplicado: se queda el más antiguo
         boletines[clave] = {"cum": datos, "fecha": fecha, "id": it["id"], "nombre": nombre, "info": info}
