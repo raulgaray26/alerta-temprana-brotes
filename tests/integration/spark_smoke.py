@@ -14,7 +14,8 @@ def main():
     hdfs_uri = os.environ["HDFS_URI"].rstrip("/")
     if not hdfs_uri.startswith("hdfs://"):
         raise ValueError("La prueba requiere una URI de HDFS")
-    test_path = f"{hdfs_uri}/demo/processed/_smoke-{uuid4().hex}"
+    # Carpeta temporal dentro de /processed; se borra al terminar.
+    test_path = f"{hdfs_uri}/processed/_smoke-{uuid4().hex}"
 
     spark = (
         SparkSession.builder.appName("Prueba de humo HDFS/Kafka/Spark")

@@ -22,10 +22,6 @@ kafka:
 
 hdfs:
   raices:
-    demo:
-      raw: /demo/raw
-      processed: /demo/processed
-      models: /demo/models
     real:
       raw: /raw
       processed: /processed

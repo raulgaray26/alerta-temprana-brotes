@@ -21,7 +21,7 @@ La primera vez tarda unos 8 minutos, más las descargas: construye las imágenes
 | Spark (clúster) | http://localhost:8080 |
 | Spark Streaming (jobs) | http://localhost:4040 |
 
-En el dashboard pulsa **Iniciar simulación**. Los datos de 2025 y 2026 entran por Kafka semana a semana y el mapa cambia en vivo.
+En el dashboard pulsa **Iniciar simulación**, en la barra de arriba. Los datos de 2025 y 2026 entran por Kafka semana a semana y el mapa cambia en vivo.
 
 Para apagar todo sin perder nada: `docker compose down`.
 
@@ -47,7 +47,7 @@ Sentinel-1 ────────┘                                          
 | `src/streaming` | Cálculo del riesgo en vivo |
 | `src/dashboard` | API (FastAPI) y web (React) |
 | `contracts` | Formato de cada mensaje |
-| `docs` | Plan inicial y tareas pendientes |
+| `docs` | Plan inicial, tareas pendientes y guion del video |
 
 ## Datos
 
@@ -64,13 +64,15 @@ Sentinel-1 ────────┘                                          
 - La lluvia CHIRPS viene por decadías (unos 10 días) y se reparte entre las semanas.
 - El agua se detecta con radar (VH menor a −20 dB) bajo 1500 m y cerca de ríos, sin contar ríos ni lagos permanentes. Incluye arrozales y camaroneras. Aporta alrededor del 2 % de la importancia del modelo: pesan mucho más los casos recientes.
 - La leptospirosis sale de restar los acumulados por provincia de dos boletines seguidos (`src/ingestion/extraer_leptospirosis.py`). Los totales de 2026 coinciden con la tabla oficial del boletín SE 48 en 20 de 22 provincias. Las semanas sin boletín quedan vacías, no en 0.
-- Son datos preliminares: el MSP corrige semanas pasadas en gacetas posteriores.
+- Son datos preliminares: el MSP corrige semanas pasadas en gacetas posteriores. **Fecha de corte:** 5 de diciembre de 2026 (gaceta ETV de la SE 48, publicada el 8 de diciembre) y boletín zoonótico de la SE 48, publicado el 11 de diciembre de 2026.
+- **Por qué el dengue empieza en 2021 y no en 2020:** la gaceta de cierre de 2020 (`Vectores-SE-53.pdf`) trae solo la curva semanal nacional y el total anual por provincia (16.570 casos); no publica la serie provincia × semana. Los boletines semanales de 2020 que siguen en el portal tienen grandes huecos (faltan casi todas las semanas de abril a septiembre). Repartir el total anual con la curva nacional inventaría datos, así que 2020 se usa solo para lluvia, clima y agua, y el canal endémico empieza en 2021. El año 2020 además fue atípico por la pandemia: hubo menos consultas y menos notificación.
+- OPS/PLISA y OpenDengue, que el enunciado propone como complemento opcional, no se usaron: el modelo se queda con la fuente oficial primaria (MSP) para no mezclar definiciones de caso ni fechas de corte distintas. Sirven como referencia en el informe para comparar los totales nacionales.
 
 ## Modelo
 
 **Brote:** semana con más casos que el canal endémico (media histórica más 2 desviaciones estándar). Se exige además un mínimo: más de 5 casos para el dengue y más de 1 para la leptospirosis, porque donde casi no hay casos el canal baja a 0 o 1 y un caso aislado contaría como brote. El canal usa solo años anteriores al que se predice.
 
-**Validación temporal:** en dengue se ajusta con 2022 y valida en 2023, y se ajusta con 2022–2023 y valida en 2024. La leptospirosis tiene boletines solo desde mediados de 2022, así que su primer canal sale de 2022: se ajusta con 2023 y valida en 2024. Allí se eligen algoritmo (mayor AUC) y umbral de aviso (mayor F2). La prueba final es 2025–2026 y no interviene en ninguna decisión. El año 2021 solo forma el primer canal; 2020 no aparece en la gaceta.
+**Validación temporal:** en dengue se ajusta con 2022 y valida en 2023, y se ajusta con 2022–2023 y valida en 2024. La leptospirosis tiene boletines solo desde mediados de 2022, así que su primer canal sale de 2022: se ajusta con 2023 y valida en 2024. Allí se eligen algoritmo (mayor AUC) y umbral de aviso (mayor F2). La prueba final es 2025–2026 y no interviene en ninguna decisión. El año 2021 solo forma el primer canal; para 2020 el MSP no publica casos por provincia y semana (ver «Datos»).
 
 Resultados del dengue en la prueba 2025–2026:
 

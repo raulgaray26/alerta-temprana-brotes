@@ -122,10 +122,7 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(len(paths), len(set(paths)))
         self.assertTrue(all(not path.startswith("/") for path in paths))
         roots = self.pipeline["hdfs"]["raices"]
-        self.assertEqual(set(roots["real"]), set(roots["demo"]))
-        self.assertEqual(
-            roots["demo"], {name: f"/demo{path}" for name, path in roots["real"].items()}
-        )
+        self.assertEqual(roots["real"], {"raw": "/raw", "processed": "/processed", "models": "/models"})
 
 
 if __name__ == "__main__":
